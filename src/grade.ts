@@ -7,6 +7,7 @@ import type { GraderResult } from './types.js';
 export interface Transcript {
   reply: string; // final assistant message
   workspace: string; // run directory, for file_exists
+  seeded?: string[]; // workspace paths the harness put there (skills, AGENTS.md); file_exists ignores them
   skillCalls: string[]; // one JSON input per skill load, e.g. {"skill":"stack:commit-style"}
 }
 export type Judge = (criteria: string, reply: string) => Promise<{ passed: boolean; explanation: string; costUsd: number }>;
@@ -57,8 +58,9 @@ export async function grade(name: string, graderMd: string, t: Transcript, judge
         const flags = str('flags') ?? '';
         const match = str('match') ?? 'contains';
         const re = new RegExp(str('pattern') ?? '', flags);
-        if (match === 'contains') return res(re.test(t.reply), `pattern ${re.test(t.reply) ? 'found' : 'not found'}`, t.reply);
-        if (match === 'not_contains') return res(!re.test(t.reply), `pattern ${re.test(t.reply) ? 'found' : 'not found'}`, t.reply);
+        const found = re.test(t.reply); // once: a g flag makes test() stateful
+        if (match === 'contains') return res(found, `pattern ${found ? 'found' : 'not found'}`, t.reply);
+        if (match === 'not_contains') return res(!found, `pattern ${found ? 'found' : 'not found'}`, t.reply);
         const n = /^count:(\d+)$/.exec(match);
         if (!n) throw new Error(`unknown match ${match}`);
         const count = (t.reply.match(new RegExp(re.source, flags.includes('g') ? flags : flags + 'g')) ?? []).length;
@@ -66,7 +68,8 @@ export async function grade(name: string, graderMd: string, t: Transcript, judge
       }
       case 'file_exists': {
         const re = globToRegExp(str('path') ?? '');
-        const hit = files(t.workspace).some((f) => re.test(f));
+        const seeded = t.seeded ?? [];
+        const hit = files(t.workspace).some((f) => re.test(f) && !seeded.some((p) => f === p || f.startsWith(`${p}/`)));
         const want = fm.exists !== false;
         return res(hit === want, hit ? 'file found' : 'no file matches');
       }

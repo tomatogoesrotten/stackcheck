@@ -65,10 +65,10 @@ const CASES_ROOT = 'stackcheck/cases';
 const LOCK_FILE = 'stackcheck.lock.json';
 
 /** Version check, scan, and the owners to test (non-manual skills, filtered by --skill). */
-async function setup(o: Opts) {
+async function setup(o: Opts, runsAgent: boolean) {
   const cfg = loadConfig(process.cwd(), flagsOf(o));
   await checkVersion(execClaude); // also needed with codex: generator and llm judge
-  if (cfg.harness === 'codex' && !o.dryRun) await codexVersion(execCodex);
+  if (cfg.harness === 'codex' && runsAgent && !o.dryRun) await codexVersion(execCodex);
   const sr = scan(path.resolve(cfg.skillsDir));
   const clash = sr.findings.filter((f) => f.kind === 'duplicate-name' || f.kind === 'invalid-name');
   if (clash.length) throw new SetupError(`Fix these skill names first:\n${clash.map((f) => `  ${f.message}`).join('\n')}`);
@@ -95,7 +95,7 @@ function requireBudget(cfg: Config): RunConfig {
 const timestamp = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 
 async function runCommand(o: Opts): Promise<void> {
-  const { cfg, sr, owners } = await setup(o);
+  const { cfg, sr, owners } = await setup(o, true);
   const cases = owners.flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
   const missing = owners.filter((s) => !cases.some((c) => c.owner === s.name)).map((s) => s.name);
   if (missing.length) throw new SetupError(`No cases for: ${missing.join(', ')}. Run \`stackcheck init\` to generate them in ${CASES_ROOT}/.`);
@@ -119,7 +119,7 @@ async function runCommand(o: Opts): Promise<void> {
 }
 
 async function initCommand(o: Opts): Promise<void> {
-  const { cfg, owners } = await setup(o);
+  const { cfg, owners } = await setup(o, false);
   if (o.dryRun) {
     console.log(`One generator call per skill without cases (${cfg.casesPerSkill} cases each, model ${cfg.model}):`);
     for (const s of owners) console.log(`  ${s.name}${loadCases(path.resolve(CASES_ROOT), s.name).length && !o.force ? ' (has cases, skipped)' : ''}`);
@@ -144,7 +144,7 @@ function lastAnalysis(): Analysis {
 }
 
 async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: boolean }): Promise<void> {
-  const { cfg, sr } = await setup(o);
+  const { cfg, sr } = await setup(o, Boolean(o.verify));
   const prev = lastAnalysis().skills.find((s) => s.name === name);
   if (!prev?.rival) throw new SetupError(`${name} has no named rival in the last run (verdict: ${prev?.verdict ?? 'not tested'}). Nothing to fix.`);
   const owner = sr.skills.find((s) => s.name === name), rival = sr.skills.find((s) => s.name === prev.rival);

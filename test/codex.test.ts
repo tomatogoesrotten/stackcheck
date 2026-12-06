@@ -154,6 +154,28 @@ test('runCodexEval stops at the budget and fails loudly when every run fails', a
   assert.equal(r.budgetHit, true);
   assert.equal(r.result.partial, true);
   assert.equal(r.result.cases[0]!.arms.with.length, 1);
-  await assert.rejects(runCodexEval({ exec: fakeCodex([], true), judge, pluginDir: dir, skills, cases, runs: 2, model: undefined,
-    concurrency: 1, maxCostUsd: 5 }), /Every Codex run failed. First error: unexpected status 401/);
+  const failed = await runCodexEval({ exec: fakeCodex([], true), judge, pluginDir: dir, skills, cases, runs: 2, model: undefined,
+    concurrency: 1, maxCostUsd: 5 });
+  assert.deepEqual(failed.result.cases[0]!.arms.with.map((r) => r.error), ['unexpected status 401', 'unexpected status 401'],
+    'run errors stay run errors (inconclusive), not a crash');
+  let launched = 0;
+  const boom: Exec = async (args) => {
+    if (args[0] === '--version') return { code: 0, stdout: 'codex-cli 0.174.0', stderr: '' };
+    launched++;
+    throw new Error('spawn failed');
+  };
+  await assert.rejects(runCodexEval({ exec: boom, judge, pluginDir: dir, skills, cases, runs: 6, model: undefined,
+    concurrency: 2, maxCostUsd: 5 }), /spawn failed/);
+  assert.equal(launched, 2, 'no new runs after the first exception');
+});
+
+test('file_exists ignores what the harness seeded', async () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-grade-'));
+  fs.mkdirSync(path.join(ws, '.agents', 'skills', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(ws, '.agents', 'skills', 'x', 'SKILL.md'), 'x');
+  fs.writeFileSync(path.join(ws, 'AGENTS.md'), 'x');
+  const fe = (p: string) => grade('req', `---\ntype: file_exists\npath: '${p}'\n---\n`, tr({ workspace: ws, seeded: ['.agents', 'AGENTS.md'] }), noJudge);
+  assert.equal((await fe('**/*.md')).result.passed, false);
+  fs.writeFileSync(path.join(ws, 'notes.md'), 'x');
+  assert.equal((await fe('**/*.md')).result.passed, true);
 });

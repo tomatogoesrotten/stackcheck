@@ -142,7 +142,8 @@ Installed skills and settings change only with `--apply`.
 - **Codex is less clean.** Codex has no way to switch off user skills (`~/.agents/skills`) or the global `AGENTS.md`,
   so they load in both arms, next to Codex's system skills. A skill read with a command that does not name its folder
   (`cd` first, then `cat SKILL.md`) is missed. Not yet run live against a logged-in Codex; on Windows it relies on
-  Codex's unelevated sandbox (`windows.sandbox`), and a run whose shell commands were declined is reported as an error.
+  Codex's unelevated sandbox (`windows.sandbox`). A run whose shell commands were declined counts as an error, and
+  each distinct run error is printed as `codex run error: ...`.
 - **Listing budget.** Claude Code drops descriptions from an over-budget listing, least-used first, and a fresh
   sandbox has no usage history. Treat results for very large stacks as indicative.
 - **Weak generated cases.** A case that does not need the skill makes its owner look dormant. Read the cases.

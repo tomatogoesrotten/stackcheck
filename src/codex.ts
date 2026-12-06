@@ -34,8 +34,12 @@ export const execCodex: Exec = (args, stdin) =>
     const child = spawn(cmd, [...pre, ...args], { shell: false, windowsHide: true });
     let stdout = '';
     let stderr = '';
-    // ponytail: on Windows this kills the node wrapper; the native child may outlive it
-    const timer = setTimeout(() => { stderr += `\nstackcheck: stopped after ${RUN_TIMEOUT_MS / 1000} s`; child.kill(); }, RUN_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      stderr += `\nstackcheck: stopped after ${RUN_TIMEOUT_MS / 1000} s`;
+      // on Windows, kill() stops only the node wrapper; the native codex child would keep the pipes open
+      if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      else child.kill();
+    }, RUN_TIMEOUT_MS);
     child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
     child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
     child.on('error', (e: NodeJS.ErrnoException) => {
@@ -147,7 +151,7 @@ async function runOne(o: CodexEvalOptions, c: Case, dirToName: Map<string, strin
       : t.declined.length ? `Codex declined a shell command (sandbox): ${t.declined[0]}` : null;
     const graders: GraderResult[] = [];
     if (!error) {
-      const tr = { reply: t.reply, workspace: ws, skillCalls: skillCalls(t.commands, dirToName) };
+      const tr = { reply: t.reply, workspace: ws, seeded: ['.agents', 'AGENTS.md'], skillCalls: skillCalls(t.commands, dirToName) };
       for (const f of fs.readdirSync(path.join(caseDir, 'graders')).filter((x) => x.endsWith('.md')).sort()) {
         const g = await grade(f.slice(0, -3), fs.readFileSync(path.join(caseDir, 'graders', f), 'utf8'), tr, o.judge);
         graders.push(g.result);
@@ -166,19 +170,24 @@ export async function runCodexEval(o: CodexEvalOptions): Promise<{ result: EvalR
   const dirToName = new Map(o.skills.map((s) => [s.dirName.toLowerCase(), s.name]));
   const jobs = o.cases.flatMap((c) => Array.from({ length: o.runs }, () => c));
   const runs = new Map<string, EvalRun[]>(o.cases.map((c) => [c.evalName, []]));
-  let spent = 0, next = 0, budgetHit = false;
+  let spent = 0, next = 0, budgetHit = false, failure: unknown;
   const worker = async () => {
-    while (next < jobs.length) {
+    while (next < jobs.length && failure === undefined) {
       if (spent >= o.maxCostUsd) { budgetHit = true; return; } // checked before each launch, like plugin eval
       const c = jobs[next++]!;
-      const run = await runOne(o, c, dirToName);
-      spent += run.costUsd;
-      runs.get(c.evalName)!.push(run);
+      try {
+        const run = await runOne(o, c, dirToName);
+        spent += run.costUsd;
+        runs.get(c.evalName)!.push(run);
+      } catch (e) {
+        failure ??= e; // stop launching; runs in flight finish and clean up
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency, jobs.length)) }, worker));
-  const all = [...runs.values()].flat();
-  if (all.length && all.every((r) => r.error)) throw new SetupError(`Every Codex run failed. First error: ${all[0]!.error}`);
+  if (failure !== undefined) throw failure;
+  // errors make verdicts inconclusive; say why here, since the reports only count them
+  for (const e of new Set([...runs.values()].flat().map((r) => r.error).filter(Boolean))) console.warn(`codex run error: ${e}`);
   return {
     result: { schemaVersion: 1, claudeVersion: version, costUsd: spent, partial: budgetHit,
       cases: o.cases.map((c) => ({ name: c.evalName, promptMarkdown: '', arms: { with: runs.get(c.evalName)! } })) },
