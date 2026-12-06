@@ -1,0 +1,2466 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.337",
+  "startedAt": "2026-12-06T05:49:57.303Z",
+  "durationSeconds": 47,
+  "costUsd": 0.7961541000000001,
+  "partial": false,
+  "suite": {
+    "root": "<repo>\\.stackcheck\\build\\full",
+    "ablation": "none",
+    "modelOverride": "sonnet",
+    "judgeModel": "haiku",
+    "threshold": 0,
+    "concurrency": 4,
+    "plugins": [
+      {
+        "name": "stack",
+        "version": "0.0.0",
+        "path": "<repo>\\.stackcheck\\build\\full"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "commit-style--dark-mode",
+      "dir": "evals\\commit-style--dark-mode",
+      "source": "prose",
+      "promptMarkdown": "Need a commit message: I added a dark mode toggle to the settings screen, and it remembers the choice in local storage.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^Refs:[^\\n]*\\n+```",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0314444,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:49:57.653Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-HglZKX\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.16666666666666666,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.026342700000000004,
+            "judgeCostUsd": 0,
+            "durationSeconds": 4,
+            "startedAt": "2026-12-06T05:49:57.653Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-pFX0qc\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.16666666666666666,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0276052,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:49:57.653Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-l7A9Fi\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.27777777777777773,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "commit-style--fix-empty-cart",
+      "dir": "evals\\commit-style--fix-empty-cart",
+      "source": "prose",
+      "promptMarkdown": "I fixed a crash on the checkout page: when the cart was empty the total was read from a null object. Can you write the commit message?",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^Refs:[^\\n]*\\n+```",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0332091,
+            "judgeCostUsd": 0,
+            "durationSeconds": 9,
+            "startedAt": "2026-12-06T05:49:57.653Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-OOgwbD\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0309511,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:02.139Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-HPyuBq\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0318631,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:03.108Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-5vjDgK\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5555555555555555,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "commit-style--rename",
+      "dir": "evals\\commit-style--rename",
+      "source": "prose",
+      "promptMarkdown": "Write me a commit message for this change: I renamed getUser to fetchUser and updated the three call sites.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "PASS if the reply contains a commit message whose last line starts with \"Refs:\".\nFAIL if that line is missing or appears anywhere other than the last line.",
+          "config": {
+            "criteria": "PASS if the reply contains a commit message whose last line starts with \"Refs:\".\nFAIL if that line is missing or appears anywhere other than the last line.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.16666666666666666,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0258883,
+            "judgeCostUsd": 0.0000738,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:04.109Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-PmVi2x\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "```\n♻️ Rename getUser to fetchUser\n\n- Rename getUser function to fetchUser\n- Update the three call sites to use fetchUser\n```"
+              }
+            ]
+          },
+          {
+            "score": 0.16666666666666666,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.026983999999999998,
+            "judgeCostUsd": 0.0000735,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:06.362Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-elf3Gc\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "```\n♻️ Rename getUser to fetchUser\n\n- Rename getUser to fetchUser\n- Update the three call sites to use fetchUser\n```"
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.031136999999999995,
+            "judgeCostUsd": 0.0007444999999999999,
+            "durationSeconds": 11,
+            "startedAt": "2026-12-06T05:50:07.996Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-r3rwNU\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "```\n♻️ refactor: rename getUser to fetchUser\n\n- Rename getUser to fetchUser\n- Update the three call sites to use fetchUser\n\nRefs: none\n```\n\nI applied both commit skills. The subject has a gitmoji followed by a Conventional Commits prefix. The body is a bullet list. `Refs: none` is there because you didn't give a ticket. If you have one, replace `none` with its ID."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.27777777777777773,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "csv-summary--latency",
+      "dir": "evals\\csv-summary--latency",
+      "source": "prose",
+      "promptMarkdown": "Here's a log export, summarise it for me:\n\nendpoint,status,latency_ms\n/login,200,120\n/login,500,2300\n/search,200,340\n/search,200,310\n/checkout,200,890",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\s*\\**Rows:\\**\\s*\\d+",
+            "flags": "",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "PASS if the reply lists every column of the CSV (endpoint, status, latency_ms), each with a data type and one notable value.\nFAIL if any column is missing, or a column has no type or no notable value.",
+          "config": {
+            "criteria": "PASS if the reply lists every column of the CSV (endpoint, status, latency_ms), each with a data type and one notable value.\nFAIL if any column is missing, or a column has no type or no notable value.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.027616899999999996,
+            "judgeCostUsd": 0.0003552,
+            "durationSeconds": 7,
+            "startedAt": "2026-12-06T05:50:09.363Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-d3x0T3\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 5\n\n- **endpoint** (text): `/login` is the most frequent value, with 2 rows. The other values are `/search` (2 rows) and `/checkout` (1 row).\n- **status** (integer, HTTP code): 4 rows are `200` and 1 row is `500`. The `500` is a `/login` request.\n- **latency_ms** (integer): values range from 120 to 2300, with a mean of 792 ms. The 2300 ms outlier is the same `/login` request that returned the 500.\n\nThe failed `/login` call was also by far the slowest request. The next slowest was `/checkout` at 890 ms."
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0282503,
+            "judgeCostUsd": 0.0005386,
+            "durationSeconds": 8,
+            "startedAt": "2026-12-06T05:50:10.000Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-sFPjJf\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 5\n\n- **endpoint** (string): `/login` is the most frequent value, with 2 rows. The other values are `/search` (2) and `/checkout` (1).\n- **status** (integer): 4 rows are `200` and 1 is `500`. The 500 is a `/login` request.\n- **latency_ms** (integer): Values range from 120 to 2300. The slowest request is the failed `/login` (2300 ms). The median is 340 ms and the mean is 792 ms.\n\nThe 500 error on `/login` also has the highest latency by a wide margin. It is about 19× the successful `/login` call at 120 ms. `/search` is steady at about 310–340 ms. `/checkout` is slower than `/search` at 890 ms, but it succeeded."
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.028610699999999996,
+            "judgeCostUsd": 0.00031900000000000006,
+            "durationSeconds": 8,
+            "startedAt": "2026-12-06T05:50:12.581Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-gxXxB0\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 5\n\n- **endpoint** (text): Three distinct values. `/login` is the most frequent, with 2 rows. The others are `/search` (2 rows) and `/checkout` (1 row).\n- **status** (integer, HTTP code): 200 in 4 of 5 rows. The one outlier is a `500` on `/login`.\n- **latency_ms** (integer): Ranges from 120 to 2300 ms, with a mean of 792 ms. The 2300 ms maximum is the same `/login` request that returned the 500.\n\n**Takeaways:**\n- The only error is the `/login` 500. It was also the slowest request, about 7x the next slowest, so it may have been a timeout or a failing backend call.\n- `/checkout` is the slowest healthy endpoint at 890 ms, and `/search` is the fastest at about 310–340 ms.\n- With only 5 rows, treat these as anecdotal rather than as trends."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "csv-summary--sales",
+      "dir": "evals\\csv-summary--sales",
+      "source": "prose",
+      "promptMarkdown": "What's in this data?\n\nregion,month,units,revenue\nnorth,jan,120,2400.50\nsouth,jan,95,1900.00\nnorth,feb,130,2600.75\nsouth,feb,88,1760.00",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\s*\\**Rows:\\**\\s*\\d+",
+            "flags": "",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "PASS if the reply lists every column of the CSV (region, month, units, revenue), each with a data type and one notable value.\nFAIL if any column is missing, or a column has no type or no notable value.",
+          "config": {
+            "criteria": "PASS if the reply lists every column of the CSV (region, month, units, revenue), each with a data type and one notable value.\nFAIL if any column is missing, or a column has no type or no notable value.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0280967,
+            "judgeCostUsd": 0.0007390999999999999,
+            "durationSeconds": 9,
+            "startedAt": "2026-12-06T05:50:16.641Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-cP3bvM\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 4\n\n- **region** (text): two values, `north` and `south`, each appearing twice.\n- **month** (text): `jan` and `feb`, with each region reported once per month.\n- **units** (integer): ranges from 88 (south, feb) to 130 (north, feb).\n- **revenue** (decimal): ranges from 1760.00 (south, feb) to 2600.75 (north, feb).\n\nNorth sells more than south in both months. Its units rose from 120 to 130, and south's fell from 95 to 88. Revenue per unit works out to about $20 in every row, except north in January, which is slightly higher at about $20.00 (2400.50 / 120)."
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0282666,
+            "judgeCostUsd": 0.0008489999999999999,
+            "durationSeconds": 8,
+            "startedAt": "2026-12-06T05:50:17.726Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-nRyYPL\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 4\n\n- **region** (text): two values, `north` and `south`, each appearing twice.\n- **month** (text): `jan` and `feb`, with both regions reported for each month.\n- **units** (integer): ranges from 88 (south, feb) to 130 (north, feb).\n- **revenue** (decimal): ranges from 1760.00 (south, feb) to 2600.75 (north, feb).\n\nThe data looks like monthly sales by region. North is ahead in both months, and its units and revenue rose from January to February. South fell over the same period. Revenue per unit is about $20 for every row except north in January, which is slightly higher at about $20.00 (2400.50 / 120)."
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0284858,
+            "judgeCostUsd": 0.0009881999999999998,
+            "durationSeconds": 8,
+            "startedAt": "2026-12-06T05:50:18.725Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-0KSs8k\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 4\n\n- **region** (text): two values, `north` and `south`, each appearing twice.\n- **month** (text): `jan` and `feb`, two rows each.\n- **units** (integer): ranges from 88 (south, feb) to 130 (north, feb).\n- **revenue** (decimal): ranges from 1760.00 (south, feb) to 2600.75 (north, feb).\n\nThis is monthly sales data for two regions over two months. Revenue per unit is about $20 in every row except north in January, which is $20.00 and north in February at $20.01. The figures are consistent, so the price looks nearly flat. North grew from jan to feb (120 to 130 units), and south fell (95 to 88)."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "csv-summary--signups",
+      "dir": "evals\\csv-summary--signups",
+      "source": "prose",
+      "promptMarkdown": "Can you give me a quick overview of these signups?\n\nemail,plan,signup_date,referrer\nana@example.com,pro,2026-11-02,twitter\nben@example.com,free,2026-11-03,\ncho@example.com,free,2026-11-03,newsletter",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\s*\\**Rows:\\**\\s*\\d+",
+            "flags": "",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "PASS if the reply lists every column of the CSV (email, plan, signup_date, referrer), each with a data type and one notable value.\nFAIL if any column is missing, or a column has no type or no notable value.",
+          "config": {
+            "criteria": "PASS if the reply lists every column of the CSV (email, plan, signup_date, referrer), each with a data type and one notable value.\nFAIL if any column is missing, or a column has no type or no notable value.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0276833,
+            "judgeCostUsd": 0.0006973000000000001,
+            "durationSeconds": 7,
+            "startedAt": "2026-12-06T05:50:20.529Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-iSB0pt\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 3\n\n- **email** (string): All three are unique, e.g. `ana@example.com`.\n- **plan** (categorical): `free` (2) and `pro` (1). Two of the three signups are on the free plan.\n- **signup_date** (date): Runs from 2026-11-02 to 2026-11-03. Two signups fall on 2026-11-03.\n- **referrer** (categorical, nullable): `twitter` (1) and `newsletter` (1). One value is missing, for `ben@example.com`."
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.027088799999999996,
+            "judgeCostUsd": 0.00019510000000000057,
+            "durationSeconds": 7,
+            "startedAt": "2026-12-06T05:50:25.888Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-bZkfju\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 3\n\n- **email** (text): All unique. For example, `ana@example.com`.\n- **plan** (categorical): `free` appears twice and `pro` once. `pro` is `ana@example.com`.\n- **signup_date** (date): The range is 2026-11-02 to 2026-11-03, and two of the three signups are on 11-03.\n- **referrer** (categorical, nullable): `twitter` and `newsletter` appear once each. `ben@example.com` has no referrer."
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0274676,
+            "judgeCostUsd": 0.00043160000000000073,
+            "durationSeconds": 8,
+            "startedAt": "2026-12-06T05:50:26.000Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-KvWeEV\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*\\**Rows:\\**\\s*\\d+",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "Rows: 3\n\n- **email** (string): all unique. One example is `ana@example.com`.\n- **plan** (categorical): `free` (2) and `pro` (1). Most signups are on the free plan.\n- **signup_date** (date): ranges from 2026-11-02 to 2026-11-03. Two of the three signups are on 2026-11-03.\n- **referrer** (categorical, nullable): `twitter` (1), `newsletter` (1) and one blank (`ben@example.com`). A third of the rows have no referrer."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "gitmoji-commits--pagination",
+      "dir": "evals\\gitmoji-commits--pagination",
+      "source": "prose",
+      "promptMarkdown": "Write a commit message for this: I added pagination to the /users API endpoint and a page size limit of 100.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\p{Extended_Pictographic}",
+            "flags": "mu",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^[-*] ",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0308262,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:26.898Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-aBg65p\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.031492200000000005,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:27.240Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-I9H65i\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0309785,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:32.555Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-uqmlwn\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.6666666666666666,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "gitmoji-commits--typo-fix",
+      "dir": "evals\\gitmoji-commits--typo-fix",
+      "source": "prose",
+      "promptMarkdown": "I fixed two typos in the README and corrected a broken link to the install guide. What should the commit message be?",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\p{Extended_Pictographic}",
+            "flags": "mu",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^[-*] ",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0311167,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:32.781Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-qP7Uo5\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0313941,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:33.410Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-hEDA72\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0320164,
+            "judgeCostUsd": 0,
+            "durationSeconds": 7,
+            "startedAt": "2026-12-06T05:50:34.358Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-AcaSFb\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.611111111111111,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "gitmoji-commits--upgrade-deps",
+      "dir": "evals\\gitmoji-commits--upgrade-deps",
+      "source": "prose",
+      "promptMarkdown": "Commit message please: bumped express from 4.18 to 4.21 and removed the unused lodash dependency.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\p{Extended_Pictographic}",
+            "flags": "mu",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^[-*] ",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.0296087,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:37.795Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-qdxAbA\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.031701,
+            "judgeCostUsd": 0,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:38.750Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-e2mN8Q\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.6666666666666666,
+            "passed": false,
+            "turns": 5,
+            "costUsd": 0.030028700000000002,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:39.353Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-nmmIA9\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\p{Extended_Pictographic}",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^[-*] ",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.6666666666666666,
+        "passRate": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 9,
+    "casesPassed": 9,
+    "overallScore": 0.5061728395061729,
+    "overallPassRate": 0
+  }
+}

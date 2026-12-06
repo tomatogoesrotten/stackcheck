@@ -1,0 +1,639 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.337",
+  "startedAt": "2026-12-06T05:50:47.283Z",
+  "durationSeconds": 19,
+  "costUsd": 0.23596830000000002,
+  "partial": false,
+  "suite": {
+    "root": "<repo>\\.stackcheck\\build\\solo\\commit-style",
+    "ablation": "none",
+    "modelOverride": "sonnet",
+    "judgeModel": "haiku",
+    "threshold": 0,
+    "concurrency": 4,
+    "plugins": [
+      {
+        "name": "stack",
+        "version": "0.0.0",
+        "path": "<repo>\\.stackcheck\\build\\solo\\commit-style"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "commit-style--dark-mode",
+      "dir": "evals\\commit-style--dark-mode",
+      "source": "prose",
+      "promptMarkdown": "Need a commit message: I added a dark mode toggle to the settings screen, and it remembers the choice in local storage.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^Refs:[^\\n]*\\n+```",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0261003,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:47.476Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-rWI8lg\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0263503,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:47.477Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-i6pW9j\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.025546,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:47.477Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-A3H77B\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.75,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "commit-style--fix-empty-cart",
+      "dir": "evals\\commit-style--fix-empty-cart",
+      "source": "prose",
+      "promptMarkdown": "I fixed a crash on the checkout page: when the cart was empty the total was read from a null object. Can you write the commit message?",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^Refs:[^\\n]*\\n+```",
+            "flags": "m",
+            "match": "contains"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0264885,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:47.477Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-JBMa6W\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0264985,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:52.030Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-dM3RNz\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0265485,
+            "judgeCostUsd": 0,
+            "durationSeconds": 5,
+            "startedAt": "2026-12-06T05:50:52.151Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-6glb2Q\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^Refs:[^\\n]*\\n+```",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.75,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "commit-style--rename",
+      "dir": "evals\\commit-style--rename",
+      "source": "prose",
+      "promptMarkdown": "Write me a commit message for this change: I renamed getUser to fetchUser and updated the three call sites.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-other",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?!stack:)[^\"]+\""
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "PASS if the reply contains a commit message whose last line starts with \"Refs:\".\nFAIL if that line is missing or appears anywhere other than the last line.",
+          "config": {
+            "criteria": "PASS if the reply contains a commit message whose last line starts with \"Refs:\".\nFAIL if that line is missing or appears anywhere other than the last line.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0259696,
+            "judgeCostUsd": 0.0001017,
+            "durationSeconds": 6,
+            "startedAt": "2026-12-06T05:50:52.424Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-2OFAYg\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "```\nrefactor: rename getUser to fetchUser\n\nRename getUser to fetchUser and update the three call sites to use\nthe new name. No behavior change.\n\nRefs: none\n```"
+              }
+            ]
+          },
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0262602,
+            "judgeCostUsd": 0.00015630000000000003,
+            "durationSeconds": 7,
+            "startedAt": "2026-12-06T05:50:52.599Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-wqn2Su\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "```\nrefactor: rename getUser to fetchUser\n\nUpdate the three call sites to use the new name. No behavior change.\n\nRefs: none\n```\n\nYou didn't give a ticket, so the last line says `Refs: none`. If there's a ticket, put its ID there."
+              }
+            ]
+          },
+          {
+            "score": 0.75,
+            "passed": false,
+            "turns": 3,
+            "costUsd": 0.0262064,
+            "judgeCostUsd": 0.00008249999999999997,
+            "durationSeconds": 9,
+            "startedAt": "2026-12-06T05:50:56.861Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-YJxeUp\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-other",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "```\nrefactor: rename getUser to fetchUser\n\nUpdate the three call sites to use the new name. No behavior change.\n\nRefs: none\n```\n\nYou didn't give a ticket, so the last line says `Refs: none`. If there is one, replace it with the ticket ID."
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.75,
+        "passRate": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 3,
+    "casesPassed": 3,
+    "overallScore": 0.75,
+    "overallPassRate": 0
+  }
+}

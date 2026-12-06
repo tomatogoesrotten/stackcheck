@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "testedAt": "2026-12-06T05:51:21.554Z",
+  "stackcheckVersion": "0.1.0",
+  "claudeVersion": "2.1.337",
+  "model": "sonnet",
+  "runs": 3,
+  "skills": {
+    "commit-style": {
+      "hash": "sha256:d3310fef02ee120b702f048de679ecd788d2be11892bc0c9708c65d938a2dda3",
+      "verdict": "shadowed",
+      "rival": "gitmoji-commits"
+    },
+    "csv-summary": {
+      "hash": "sha256:52e083aec6b771c4d13c3cde56c202c5e033a2c442e118e05d88b4a902bd1b7d",
+      "verdict": "healthy"
+    },
+    "gitmoji-commits": {
+      "hash": "sha256:29c7a3d4de946fb8e03703c5141048c8a66ee46e58a84df966248c228da50856",
+      "verdict": "healthy"
+    }
+  }
+}

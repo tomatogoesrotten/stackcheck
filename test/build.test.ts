@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parse } from 'yaml';
+import { buildPlugin, firedGrader, firedOtherGrader, guardFiles } from '../src/build.js';
+import type { Case, Skill } from '../src/types.js';
+
+const fm = (md: string) => parse(/^---\n([\s\S]*?)\n---/.exec(md)![1]!) as { type: string; tool: string; input_match: string };
+const skill = (name: string): Skill => {
+  const dir = resolve('fixtures/skills', name);
+  const text = readFileSync(join(dir, 'SKILL.md'), 'utf8');
+  return { name, dirName: name, dir, description: /description: (.*)/.exec(text)?.[1] ?? '', whenToUse: '',
+    manualOnly: false, parsed: true, body: '', hash: 'sha256:x' };
+};
+const skills = ['commit-style', 'csv-summary', 'gitmoji-commits'].map(skill);
+const cases: Case[] = ['commit-style/rename', 'csv-summary/sales'].map((p) => {
+  const [owner, name] = p.split('/') as [string, string];
+  return { owner, name, evalName: `${owner}--${name}`, dir: resolve('stackcheck/cases', owner, name) };
+});
+const tmp = () => mkdtempSync(join(tmpdir(), 'sc-build-'));
+
+test('fired grader matches the spike pattern', () => {
+  const g = fm(firedGrader('commit-style'));
+  assert.equal(g.type, 'tool_used');
+  assert.equal(g.tool, 'Skill');
+  const spike = JSON.parse(readFileSync('fixtures/results/spike-full.json', 'utf8'));
+  const want = spike.cases[0].graders.find((x: { name: string }) => x.name === 'fired-commit-style').config.input_match;
+  assert.equal(g.input_match, want);
+  const re = new RegExp(g.input_match);
+  assert.ok(re.test('{"skill":"stack:commit-style"}'));
+  assert.ok(re.test('{"skill": "commit-style"}'));
+  assert.ok(!re.test('{"skill":"stack:gitmoji-commits"}'));
+});
+
+test('skill name is regex-escaped', () => {
+  const re = new RegExp(fm(firedGrader('a.b')).input_match);
+  assert.ok(re.test('"skill":"a.b"'));
+  assert.ok(!re.test('"skill":"axb"'));
+});
+
+test('fired-other', () => {
+  const re = new RegExp(fm(firedOtherGrader()).input_match);
+  assert.ok(re.test('{"skill":"dataviz"}'));
+  assert.ok(!re.test('{"skill":"stack:x"}'));
+});
+
+test('buildPlugin layout', () => {
+  const dir = tmp();
+  buildPlugin(dir, skills, cases);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.claude-plugin/plugin.json'), 'utf8')),
+    { name: 'stack', version: '0.0.0', description: 'Stackcheck build' });
+  for (const s of skills) assert.ok(existsSync(join(dir, 'skills', s.name, 'SKILL.md')));
+  for (const c of cases) {
+    const e = join(dir, 'evals', c.evalName);
+    assert.ok(existsSync(join(e, 'prompt.md')));
+    const g = readdirSync(join(e, 'graders')).sort();
+    assert.ok(g.includes('req-1.md'));
+    for (const s of skills) assert.ok(g.includes(`fired-${s.name}.md`));
+    assert.ok(g.includes('fired-other.md'));
+  }
+  assert.ok(!existsSync(join(dir, 'hooks')));
+});
+
+test('buildPlugin descriptions keep body byte-identical', () => {
+  const dir = tmp();
+  const desc = 'New: description with "quotes" and a very long tail ' + 'x'.repeat(200);
+  buildPlugin(dir, skills, cases, { descriptions: { 'commit-style': desc } });
+  const orig = readFileSync(skills[0]!.dir + '/SKILL.md', 'utf8');
+  const out = readFileSync(join(dir, 'skills/commit-style/SKILL.md'), 'utf8');
+  const split = (t: string) => /^---\r?\n[\s\S]*?\r?\n---([\s\S]*)$/.exec(t)![1];
+  assert.equal(split(out), split(orig));
+  const data = parse(/^---\n([\s\S]*?)\n---/.exec(out)![1]!);
+  assert.equal(data.description, desc);
+  assert.equal(data.name, 'commit-style');
+  assert.equal(readFileSync(join(dir, 'skills/csv-summary/SKILL.md'), 'utf8'), readFileSync(skills[1]!.dir + '/SKILL.md', 'utf8'));
+});
+
+test('guardFiles commands', () => {
+  assert.match(guardFiles({}, 'plugin')[0]!.content, /\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/guard\.mjs/);
+  assert.match(guardFiles({}, 'project')[0]!.content, /\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/guard\.mjs/);
+});
+
+test('guard.mjs denies pinned skill only', () => {
+  const dir = tmp();
+  buildPlugin(dir, skills, cases, { pins: { 'gitmoji-commits': 'Use commit-style instead.' } });
+  assert.ok(existsSync(join(dir, 'hooks/hooks.json')));
+  const run = (skill: string) => spawnSync('node', [join(dir, 'hooks/guard.mjs')],
+    { input: JSON.stringify({ tool_input: { skill } }), encoding: 'utf8' });
+  const hit = run('stack:gitmoji-commits');
+  assert.equal(hit.status, 0);
+  const out = JSON.parse(hit.stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  assert.equal(out.permissionDecisionReason, 'Use commit-style instead.');
+  assert.equal(run('gitmoji-commits').stdout.includes('deny'), true);
+  const miss = run('stack:commit-style');
+  assert.equal(miss.status, 0);
+  assert.equal(miss.stdout, '');
+});
