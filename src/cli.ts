@@ -30,10 +30,11 @@ export function loadConfig(cwd: string, flags: Flags): Config {
   return cfg;
 }
 
-interface Opts {
+export interface Opts {
   skills?: string; skill?: string[]; model?: string; judgeModel?: string; runs?: string; maxCostUsd?: string;
   concurrency?: string; allowTools?: string[]; dryRun?: boolean; force?: boolean; casesPerSkill?: string;
   harness?: string; instructions?: string;
+  onArm?: (msg: string) => void; // TUI progress
 }
 
 function flagsOf(o: Opts): Flags {
@@ -61,8 +62,8 @@ function shared(c: Command): Command {
     .option('--instructions <file>', 'project instructions (e.g. CLAUDE.md) given to the agent in both arms');
 }
 
-const CASES_ROOT = 'stackcheck/cases';
-const LOCK_FILE = 'stackcheck.lock.json';
+export const CASES_ROOT = 'stackcheck/cases';
+export const LOCK_FILE = 'stackcheck.lock.json';
 
 /** Version check, scan, and the owners to test (non-manual skills, filtered by --skill). */
 async function setup(o: Opts, runsAgent: boolean) {
@@ -94,7 +95,7 @@ function requireBudget(cfg: Config): RunConfig {
 
 const timestamp = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 
-async function runCommand(o: Opts): Promise<void> {
+export async function runCommand(o: Opts): Promise<void> {
   const { cfg, sr, owners } = await setup(o, true);
   const cases = owners.flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
   const missing = owners.filter((s) => !cases.some((c) => c.owner === s.name)).map((s) => s.name);
@@ -105,7 +106,7 @@ async function runCommand(o: Opts): Promise<void> {
   }
   const rc = requireBudget(cfg);
   const outDir = path.resolve('.stackcheck/results', timestamp());
-  const arms = await runArms(execClaude, rc, sr.skills, cases, outDir, path.resolve('.stackcheck/build'), sr.rivals);
+  const arms = await runArms(execClaude, rc, sr.skills, cases, outDir, path.resolve('.stackcheck/build'), sr.rivals, o.onArm);
   const a = analyze({ stack: arms.stack, solo: arms.solo, owners: owners.map((s) => s.name), cfg,
     claudeVersion: arms.claudeVersion, costUsd: arms.costUsd, partial: arms.partial });
   fs.writeFileSync(path.join(outDir, 'analysis.json'), JSON.stringify(a, null, 2) + '\n');
@@ -118,7 +119,7 @@ async function runCommand(o: Opts): Promise<void> {
   process.exitCode = exitCode(a);
 }
 
-async function initCommand(o: Opts): Promise<void> {
+export async function initCommand(o: Opts): Promise<void> {
   const { cfg, owners } = await setup(o, false);
   if (o.dryRun) {
     console.log(`One generator call per skill without cases (${cfg.casesPerSkill} cases each, model ${cfg.model}):`);
@@ -136,14 +137,20 @@ async function initCommand(o: Opts): Promise<void> {
   console.log(`Notional cost: $${cost.toFixed(2)}`);
 }
 
-function lastAnalysis(): Analysis {
+/** The newest results folder that holds an analysis, if any. */
+export function lastRunDir(): string | undefined {
   const root = path.resolve('.stackcheck/results');
   const runs = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => fs.existsSync(path.join(root, d, 'analysis.json'))).sort() : [];
-  if (!runs.length) throw new SetupError('No earlier run found. Run `stackcheck run` first.');
-  return JSON.parse(fs.readFileSync(path.join(root, runs[runs.length - 1]!, 'analysis.json'), 'utf8')) as Analysis;
+  return runs.length ? path.join(root, runs[runs.length - 1]!) : undefined;
 }
 
-async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: boolean }): Promise<void> {
+export function lastAnalysis(): Analysis {
+  const dir = lastRunDir();
+  if (!dir) throw new SetupError('No earlier run found. Run `stackcheck run` first.');
+  return JSON.parse(fs.readFileSync(path.join(dir, 'analysis.json'), 'utf8')) as Analysis;
+}
+
+export async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: boolean }): Promise<void> {
   const { cfg, sr } = await setup(o, Boolean(o.verify));
   const prev = lastAnalysis().skills.find((s) => s.name === name);
   if (!prev?.rival) throw new SetupError(`${name} has no named rival in the last run (verdict: ${prev?.verdict ?? 'not tested'}). Nothing to fix.`);
@@ -179,7 +186,7 @@ async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: bo
   }
 }
 
-async function checkCommand(o: Opts): Promise<void> {
+export async function checkCommand(o: Opts): Promise<void> {
   if (!fs.existsSync(LOCK_FILE)) throw new SetupError(`No ${LOCK_FILE} here. Run \`stackcheck run\` first.`);
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as Lockfile;
   const cfg = loadConfig(process.cwd(), flagsOf(o));
@@ -190,7 +197,14 @@ async function checkCommand(o: Opts): Promise<void> {
 }
 
 export function buildProgram(): Command {
-  const program = new Command().name('stackcheck').version(VERSION);
+  const program = new Command().name('stackcheck').version(VERSION)
+    .description('Run with no command in a terminal for the interactive menu.')
+    .allowExcessArguments()
+    .action(async () => {
+      if (program.args.length) program.error(`error: unknown command '${program.args[0]}'`);
+      if (!process.stdin.isTTY || !process.stdout.isTTY) return program.help();
+      await (await import('./tui.js')).tui();
+    });
   shared(program.command('scan')).action((o: Opts) => {
     console.log(formatScan(scan(path.resolve(loadConfig(process.cwd(), flagsOf(o)).skillsDir))));
   });
