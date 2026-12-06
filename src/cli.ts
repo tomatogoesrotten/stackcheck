@@ -200,6 +200,11 @@ export async function checkCommand(o: Opts): Promise<void> {
   process.exitCode = reasons.length ? 1 : 0;
 }
 
+async function startTui(): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new SetupError('The interactive menu needs a terminal. See stackcheck --help for the commands.');
+  await (await import('./tui.js')).tui();
+}
+
 export function buildProgram(): Command {
   const program = new Command().name('stackcheck').version(VERSION)
     .description('Run with no command in a terminal for the interactive menu.')
@@ -208,8 +213,9 @@ export function buildProgram(): Command {
     .action(async () => {
       if (program.args.length) program.error(`error: unknown command '${program.args[0]}'`);
       if (!process.stdin.isTTY || !process.stdout.isTTY) return program.help();
-      await (await import('./tui.js')).tui();
+      await startTui();
     });
+  program.command('tui').description('interactive menu (same as stackcheck with no command)').action(startTui);
   shared(program.command('scan').description('static checks and likely rivals; no model calls')).action((o: Opts) => {
     console.log(formatScan(scan(path.resolve(loadConfig(process.cwd(), flagsOf(o)).skillsDir))));
   });
