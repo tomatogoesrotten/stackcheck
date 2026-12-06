@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Document, parse, stringify } from 'yaml';
+import { generate } from './runner.js';
 import { SetupError, VERSION } from './types.js';
-import type { Case, CaseMeta, GraderType, Skill } from './types.js';
-
-// initSkill (the impure generator step) is added by the orchestrator, it needs the runner.
+import type { Case, CaseMeta, Config, Exec, GraderType, Skill } from './types.js';
 
 function frontmatter(file: string): Record<string, unknown> {
   const text = fs.readFileSync(file, 'utf8');
@@ -115,6 +114,7 @@ export function validateGenerated(g: GeneratedCases, skillMd: string, skillName:
     if (r.graderType === 'regex') {
       if (!r.pattern) errs.push(`${id}: regex needs a pattern`);
       else try { new RegExp(r.pattern, r.flags); } catch (e) { errs.push(`${id}: invalid JavaScript RegExp: ${(e as Error).message}`); }
+      if (r.match && !/^(contains|not_contains|count:\d+)$/.test(r.match)) errs.push(`${id}: match must be contains, not_contains or count:N`);
     } else if (r.graderType === 'file_exists') {
       if (!r.path) errs.push(`${id}: file_exists needs a path`);
     } else if (r.graderType === 'llm') {
@@ -153,4 +153,33 @@ export function renderCaseFiles(g: GeneratedCases, skill: Skill): { path: string
     for (const gr of graders) files.push({ path: `${c.slug}/${gr.path}`, content: gr.content });
   }
   return files;
+}
+
+const hasCases = (ownerDir: string) =>
+  fs.existsSync(ownerDir) && fs.readdirSync(ownerDir, { withFileTypes: true }).some((d) => d.isDirectory());
+
+/** One generator call per attempt, up to 3, feeding validation errors back. Skips owners that have cases unless force. */
+export async function initSkill(exec: Exec, skill: Skill, cfg: Config, casesRoot: string, force: boolean):
+  Promise<{ status: 'written' | 'skipped'; costUsd: number }> {
+  const ownerDir = path.join(casesRoot, skill.name);
+  const meta = readMeta(casesRoot, skill.name);
+  if (meta && meta.skillHash !== skill.hash) console.warn(`warning: ${skill.name} changed since its cases were generated (meta.json skillHash differs)`);
+  if (hasCases(ownerDir) && !force) return { status: 'skipped', costUsd: 0 };
+  const skillMd = fs.readFileSync(path.join(skill.dir, 'SKILL.md'), 'utf8');
+  let errors: string[] = [];
+  let costUsd = 0;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await generate<GeneratedCases>(exec, casePrompt(skill, skillMd, cfg.casesPerSkill, errors), CASE_SCHEMA, cfg.model);
+    costUsd += r.costUsd;
+    errors = validateGenerated(r.output, skillMd, skill.name, cfg.casesPerSkill);
+    if (errors.length) continue;
+    fs.rmSync(ownerDir, { recursive: true, force: true }); // only reached with no cases yet, or with --force
+    for (const f of renderCaseFiles(r.output, skill)) {
+      const p = path.join(ownerDir, f.path);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, f.content);
+    }
+    return { status: 'written', costUsd };
+  }
+  throw new SetupError(`Could not generate valid cases for ${skill.name} in 3 attempts:\n${errors.map((e) => `  ${e}`).join('\n')}`);
 }

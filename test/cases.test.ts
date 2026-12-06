@@ -103,3 +103,30 @@ test('renderCaseFiles round-trips', () => {
   assert.match(prompt, /allowed_tools: \[Read, Glob, Grep, Skill\]/);
   assert.doesNotMatch(prompt, /allowed_tools:.*Write/);
 });
+
+test('validateGenerated rejects an unknown match mode', () => {
+  const g = good();
+  g.requirements[2]!.match = 'matches';
+  assert.ok(errs(g).some((e) => e.includes('match must be')));
+});
+
+test('initSkill retries on invalid output, writes files, and skips existing cases without force', async () => {
+  const { initSkill } = await import('../src/cases.js');
+  const { DEFAULT_CONFIG } = await import('../src/types.js');
+  const bad = { ...good(), cases: good().cases.slice(0, 1) };
+  const replies = [bad, good()];
+  const calls: string[] = [];
+  const exec = async (args: string[], stdin?: string) => {
+    calls.push(stdin ?? '');
+    return { code: 0, stderr: '', stdout: JSON.stringify({ structured_output: replies.shift(), total_cost_usd: 0.01, is_error: false }) };
+  };
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-init-'));
+  const s = { name: 'commit-style', dir: path.resolve('fixtures/skills/commit-style'), hash: 'sha256:abc' } as Skill;
+  const r = await initSkill(exec, s, DEFAULT_CONFIG, root, false);
+  assert.equal(r.status, 'written');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1]!.includes('expected 3 cases, got 1'), 'second prompt carries the errors');
+  assert.equal(loadCases(root, 'commit-style').length, 3);
+  assert.equal((await initSkill(exec, s, DEFAULT_CONFIG, root, false)).status, 'skipped');
+  assert.equal(calls.length, 2);
+});
