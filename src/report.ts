@@ -62,7 +62,9 @@ function context(a: Analysis): { meta: [string, string][]; limits: string[] } {
     limits: [
       codex
         ? 'Skills are installed in a fresh temp workspace for each run; your Codex user config, user skills and global AGENTS.md may load in both arms.'
-        : 'Skills are tested as plugin skills named `stack:<name>`, with no MCP servers or settings.',
+        : a.stack && a.stack !== 'folder'
+          ? 'Enabled plugins were copied in with their skills and hooks; their MCP servers do not start. Your own skills are named `stack:<name>`; no settings or CLAUDE.md load.'
+          : 'Skills are tested as plugin skills named `stack:<name>`, with no MCP servers or settings.',
       instr
         ? `Project instructions from ${instr} were ${codex ? 'written to AGENTS.md' : 'added to the system prompt'} in both arms.`
         : `No project instructions (${codex ? 'AGENTS.md' : 'CLAUDE.md'}) were given; pass --instructions to add them.`,

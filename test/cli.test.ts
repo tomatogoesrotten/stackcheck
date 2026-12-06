@@ -30,6 +30,11 @@ test('stack: installed by default, folder when a skills folder is named, codex n
   fs.writeFileSync(path.join(d, 'stackcheck.config.json'), JSON.stringify({ skillsDir: 'x' }));
   assert.equal(loadConfig(d, {}).stack, 'folder');
   assert.equal(loadConfig(d, { stack: 'installed' }).stack, 'installed');
-  assert.throws(() => loadConfig(tmp(), { harness: 'codex' }), /Codex harness tests a skills folder/);
+  const both = tmp();
+  fs.writeFileSync(path.join(both, 'stackcheck.config.json'), JSON.stringify({ stack: 'installed', skillsDir: 'x' }));
+  assert.equal(loadConfig(both, {}).stack, 'installed', 'skillsDir in the file is the project folder when stack is set');
+  assert.equal(loadConfig(both, { skillsDir: 'y' }).stack, 'folder', 'a --skills flag beats the file');
+  assert.equal(loadConfig(tmp(), { harness: 'codex' }).stack, 'folder', 'codex defaults to a folder');
+  assert.throws(() => loadConfig(tmp(), { harness: 'codex', stack: 'installed' }), /Codex harness tests a skills folder/);
   assert.throws(() => loadConfig(tmp(), { stack: 'x' as never }), /Unknown stack/);
 });

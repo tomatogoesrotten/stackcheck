@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { armStats, verdict } from './analyze.js';
-import { guardFiles, setDescription } from './build.js';
+import { fileKey, guardFiles, isOwnGuard, setDescription } from './build.js';
 import { formatBeforeAfter } from './report.js';
 import { runArm, type RunConfig } from './run.js';
 import { generate } from './runner.js';
@@ -161,7 +161,7 @@ export function applyFix(draft: FixDraft, skills: Skill[], projectRoot: string):
     const readJson = (file: string): unknown => {
       if (!fs.existsSync(file)) return undefined;
       try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
-        throw new SetupError(`${file} is not plain JSON (${(e as Error).message}); add the guard hook by hand from .stackcheck/fixes/${draft.owner}/hooks/.`);
+        throw new SetupError(`${file} is not plain JSON (${(e as Error).message}); add the guard hook by hand from .stackcheck/fixes/${fileKey(draft.owner)}/hooks/.`);
       }
     };
     const pins = readJson(path.join(hooksDir, 'guard.json')) ?? {};
@@ -171,14 +171,14 @@ export function applyFix(draft: FixDraft, skills: Skill[], projectRoot: string):
     const files = guardFiles({ ...(pins as Record<string, string>), [draft.rival]: draft.denyReason }, 'project');
     const script = files.find((x) => x.path === 'hooks/guard.mjs')!;
     const scriptFile = path.join(hooksDir, 'guard.mjs');
-    if (fs.existsSync(scriptFile) && fs.readFileSync(scriptFile, 'utf8') !== script.content) {
+    if (fs.existsSync(scriptFile) && !isOwnGuard(fs.readFileSync(scriptFile, 'utf8'))) {
       throw new SetupError(`${scriptFile} exists and was not written by stackcheck; not overwriting it.`);
     }
     const settingsFile = path.join(projectRoot, '.claude', 'settings.json');
     const settings = (readJson(settingsFile) ?? {}) as { hooks?: { PreToolUse?: unknown } };
     const pre = settings.hooks?.PreToolUse ?? [];
     if (typeof settings !== 'object' || Array.isArray(settings) || !Array.isArray(pre)) {
-      throw new SetupError(`${settingsFile} has an unexpected shape; add the guard hook by hand from .stackcheck/fixes/${draft.owner}/hooks/.`);
+      throw new SetupError(`${settingsFile} has an unexpected shape; add the guard hook by hand from .stackcheck/fixes/${fileKey(draft.owner)}/hooks/.`);
     }
     const entry = JSON.parse(files.find((x) => x.path === 'hooks/hooks.json')!.content).hooks.PreToolUse[0];
     writes.push({ file: scriptFile, content: script.content },

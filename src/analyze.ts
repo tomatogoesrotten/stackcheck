@@ -1,3 +1,4 @@
+import { fileKey } from './build.js';
 import { codexModel } from './codex.js';
 import { MIN_RUNS } from './types.js';
 import type {
@@ -21,8 +22,8 @@ export function toFacts(result: EvalResult, cases: Case[], skillNames: string[])
         if (g.explanation.startsWith('grader threw:')) { graderThrew.push(`${g.name}: ${g.explanation}`); continue; }
         if (g.name === 'fired-other') otherFired = g.passed;
         else if (g.name.startsWith('fired-')) {
-          const s = g.name.slice(6).replace('__', ':'); // fired-<fileKey>
-          if (g.passed && skillNames.includes(s)) passed.add(s);
+          const s = skillNames.find((n) => fileKey(n) === g.name.slice(6)); // fired-<fileKey>
+          if (g.passed && s !== undefined) passed.add(s);
         } else { reqTotal++; if (g.passed) reqPassed++; }
       }
       out.push({
@@ -120,7 +121,7 @@ export function analyze(i: {
     schemaVersion: 1, claudeVersion: i.claudeVersion,
     model: i.cfg.harness === 'codex' ? codexModel(i.cfg.model) ?? 'Codex default' : i.cfg.model, judgeModel: i.cfg.judgeModel,
     runs: i.cfg.runs, partial: i.partial, costUsd: i.costUsd, skills,
-    harness: i.cfg.harness, instructions: i.cfg.instructions ?? null,
+    harness: i.cfg.harness, instructions: i.cfg.instructions ?? null, stack: i.cfg.stack,
   };
 }
 

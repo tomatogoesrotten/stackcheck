@@ -74,3 +74,11 @@ test('a plugin skill name is not held to the folder-name rule', () => {
   const { home, cwd } = world();
   assert.ok(!inspect(cwd, home).sr!.findings.some((f) => f.kind === 'invalid-name'));
 });
+
+test('a personal skill wins over a project skill of the same name', () => {
+  const { home, cwd } = world();
+  skill(path.join(cwd, '.claude', 'skills'), 'mine', 'project copy');
+  const names = stackSkills(discover(cwd, home)).filter((s) => s.name === 'mine');
+  assert.equal(names.length, 1);
+  assert.equal(names[0]!.description, 'does mine');
+});

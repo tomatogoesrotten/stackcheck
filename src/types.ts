@@ -97,13 +97,15 @@ export interface Analysis {
   runs: number; partial: boolean; costUsd: number; skills: SkillResult[];
   harness?: Harness; // absent = claude; claudeVersion then holds the agent's version
   instructions?: string | null; // instructions file used in both arms
+  stack?: StackMode; // absent = folder
 }
 export interface Lockfile {
   schemaVersion: 1; testedAt: string; stackcheckVersion: string; claudeVersion: string;
   model: string; runs: number;
   harness?: 'codex'; // absent = claude
   instructions?: { path: string; hash: string };
-  plugins?: Record<string, string>; // plugin id -> version, when the installed stack was tested
+  stack?: StackMode; // absent: a folder
+  plugins?: Record<string, string>; // plugin id -> version, when plugins were loaded
   skills: Record<string, { hash: string; source?: string; verdict: Verdict | 'manual-only' | 'untested'; rival?: string }>;
 }
 export interface FixDraft {

@@ -14,7 +14,7 @@ import { codexVersion, execCodex } from './codex.js';
 import { checkVersion, execClaude } from './runner.js';
 import { fileKey } from './build.js';
 import { formatScan } from './scan.js';
-import { formatStack, inspect, loadStack, pluginVersions } from './stack.js';
+import { claudeDir, formatStack, inspect, loadStack, pluginVersions } from './stack.js';
 import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, Lockfile, Skill } from './types.js';
 
@@ -28,8 +28,10 @@ export function loadConfig(cwd: string, flags: Flags): Config {
     ...DEFAULT_CONFIG, ...defined(fromFile), ...defined(flags),
     thresholds: { ...DEFAULT_CONFIG.thresholds, ...fromFile.thresholds, ...flags.thresholds },
   };
-  // naming a skills folder means "test this folder", unless the stack is set explicitly
-  if (!flags.stack && !fromFile.stack && (flags.skillsDir ?? fromFile.skillsDir) !== undefined) cfg.stack = 'folder';
+  // Naming a skills folder means "test this folder": a --skills flag always (flags beat the file), skillsDir in the
+  // file unless the file also sets stack. Codex only tests folders, so it defaults to one.
+  if (!flags.stack && (flags.skillsDir !== undefined
+    || (!fromFile.stack && (fromFile.skillsDir !== undefined || cfg.harness === 'codex')))) cfg.stack = 'folder';
   if (cfg.harness !== 'claude' && cfg.harness !== 'codex') throw new SetupError(`Unknown harness "${cfg.harness}": use claude or codex.`);
   if (cfg.stack !== 'folder' && cfg.stack !== 'installed') throw new SetupError(`Unknown stack "${cfg.stack}": use installed or folder.`);
   if (cfg.harness === 'codex' && cfg.stack !== 'folder') throw new SetupError('The Codex harness tests a skills folder only. Pass --skills <dir> or --stack folder.');
@@ -89,7 +91,9 @@ async function setup(o: Opts, runsAgent: boolean) {
   if (cfg.harness === 'codex' && runsAgent && !o.dryRun) await codexVersion(execCodex);
   const st = loadStack(cfg);
   const sr = st.sr;
-  const clash = sr.findings.filter((f) => f.kind === 'duplicate-name' || f.kind === 'invalid-name');
+  // in a whole setup, a bad name elsewhere (say in a personal skill) only matters when that skill is tested
+  const clash = sr.findings.filter((f) => (f.kind === 'duplicate-name' || f.kind === 'invalid-name')
+    && (cfg.stack === 'folder' || !o.skill || f.skills.some((n) => o.skill!.includes(n))));
   if (clash.length) throw new SetupError(`Fix these skill names first:\n${clash.map((f) => `  ${f.message}`).join('\n')}`);
   const unknown = (o.skill ?? []).filter((n) => !sr.skills.some((s) => s.name === n));
   if (unknown.length) throw new SetupError(`Unknown skill: ${unknown.join(', ')}${cfg.stack === 'installed' ? '. Plugin skills are named <plugin>:<skill>; `stackcheck scan` lists them.' : ''}`);
@@ -126,7 +130,7 @@ export async function runCommand(o: Opts): Promise<void> {
   const owners = runOwners(o, cfg, testable);
   const cases = owners.flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
   const missing = owners.filter((s) => !cases.some((c) => c.owner === s.name)).map((s) => s.name);
-  if (missing.length) throw new SetupError(`No cases for: ${missing.join(', ')}. Run \`stackcheck init\` to generate them in ${CASES_ROOT}/.`);
+  if (missing.length) throw new SetupError(`No cases for: ${missing.join(', ')}. Run \`stackcheck init${cfg.stack === 'folder' ? '' : ` --skill ${missing.join(' ')}`}\` to generate them in ${CASES_ROOT}/.`);
   if (o.dryRun) {
     console.log(formatDryRun(owners.map((s) => ({ name: s.name, cases: cases.filter((c) => c.owner === s.name).map((c) => c.name) })), cfg));
     return;
@@ -141,8 +145,8 @@ export async function runCommand(o: Opts): Promise<void> {
   fs.writeFileSync(path.join(outDir, 'report.html'), renderHtml(a, arms.stack, CASES_ROOT));
   // ponytail: a --skill run tests only part of the stack, so it leaves the lockfile alone
   if (!o.skill) {
-    const plugins = cfg.stack === 'installed' ? pluginVersions(st.plugins) : undefined;
-    fs.writeFileSync(LOCK_FILE, JSON.stringify(buildLock(a, sr.skills, readSources(process.cwd()), new Date(), instructionsLock(cfg), plugins), null, 2) + '\n');
+    const plugins = cfg.stack !== 'folder' ? pluginVersions(st.plugins) : undefined;
+    fs.writeFileSync(LOCK_FILE, JSON.stringify(buildLock(a, sr.skills, readSources(process.cwd()), new Date(), instructionsLock(cfg), plugins, cfg.stack), null, 2) + '\n');
   }
   console.log(formatTable(a));
   console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'report.md'))} (and report.html)`);
@@ -222,11 +226,13 @@ export async function fixCommand(name: string, o: Opts & { verify?: boolean; app
 export async function checkCommand(o: Opts): Promise<void> {
   if (!fs.existsSync(LOCK_FILE)) throw new SetupError(`No ${LOCK_FILE} here. Run \`stackcheck run\` first.`);
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as Lockfile;
-  const cfg = loadConfig(process.cwd(), flagsOf(o));
+  // check the stack the lockfile was written for (no stack field: a folder, as before 0.2)
+  const cfg = loadConfig(process.cwd(), { ...flagsOf(o), stack: (o.stack as Config['stack'] | undefined) ?? lock.stack ?? 'folder' });
   const version = lock.harness === 'codex' ? await codexVersion(execCodex) : await checkVersion(execClaude);
   const st = loadStack(cfg);
-  const reasons = checkLock(lock, st.skills, version, instructionsLock(cfg), lock.plugins || cfg.stack === 'installed' ? pluginVersions(st.plugins) : undefined);
+  const reasons = checkLock(lock, st.skills, version, instructionsLock(cfg), cfg.stack === 'folder' ? undefined : pluginVersions(st.plugins));
   console.log(reasons.length ? `${LOCK_FILE} is stale:\n${reasons.map((r) => `  ${r}`).join('\n')}` : `${LOCK_FILE} is current.`);
+  if (reasons.length && cfg.stack === 'installed') console.log('This lockfile describes the setup on the machine that wrote it (plugins and personal skills). For CI, test a folder or a workflow.');
   process.exitCode = reasons.length ? 1 : 0;
 }
 
@@ -250,7 +256,7 @@ export function buildProgram(): Command {
     console.log(formatScan(loadStack(loadConfig(process.cwd(), flagsOf(o))).sr));
   });
   program.command('stack').description('your real Claude Code setup: plugins, hooks, personal and project skills; no model calls')
-    .action(() => { const { installed, sr } = inspect(); console.log(formatStack(installed, sr)); });
+    .action(() => { const cfg = loadConfig(process.cwd(), {}); const { installed, sr } = inspect(process.cwd(), claudeDir(), cfg.stack === 'folder' ? '.claude/skills' : cfg.skillsDir); console.log(formatStack(installed, sr)); });
   shared(program.command('init').description('write test cases for skills that have none; one model call per skill'))
     .option('--force', 'regenerate cases that already exist')
     .option('--cases-per-skill <n>', 'cases per skill (default 3)').action((o: Opts) => initCommand(o));

@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { VERSION } from './types.js';
-import type { Analysis, Lockfile, Skill } from './types.js';
+import type { Analysis, Lockfile, Skill, StackMode } from './types.js';
 
 export type InstructionsLock = Lockfile['instructions'];
 
 export function buildLock(a: Analysis, skills: Skill[], sources: Record<string, string>, now: Date,
-  instructions?: InstructionsLock, plugins?: Record<string, string>): Lockfile {
+  instructions?: InstructionsLock, plugins?: Record<string, string>, stack?: StackMode): Lockfile {
   const out: Lockfile['skills'] = {};
   for (const s of skills) {
     const r = a.skills.find(x => x.name === s.name);
@@ -21,7 +21,7 @@ export function buildLock(a: Analysis, skills: Skill[], sources: Record<string, 
     schemaVersion: 1, testedAt: now.toISOString(), stackcheckVersion: VERSION,
     claudeVersion: a.claudeVersion, model: a.model, runs: a.runs,
     ...(a.harness === 'codex' && { harness: 'codex' as const }), ...(instructions && { instructions }),
-    ...(plugins && { plugins }), skills: out,
+    ...(stack && stack !== 'folder' && { stack }), ...(plugins && { plugins }), skills: out,
   };
 }
 

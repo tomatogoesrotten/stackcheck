@@ -101,7 +101,9 @@ export function discover(cwd = process.cwd(), home = claudeDir(), projectSkills 
 
 /** Every skill the agent sees: project, personal, then each enabled plugin's. */
 export function stackSkills(i: Installed): Skill[] {
-  return [...i.project, ...i.personal, ...i.plugins.filter((p) => p.enabled).flatMap((p) => p.skills)];
+  // same name in both: the personal skill wins, as in Claude Code
+  const project = i.project.filter((s) => !i.personal.some((x) => x.name === s.name));
+  return [...project, ...i.personal, ...i.plugins.filter((p) => p.enabled).flatMap((p) => p.skills)];
 }
 
 export function formatStack(i: Installed, sr: ScanResult | null): string {

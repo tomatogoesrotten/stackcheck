@@ -229,6 +229,8 @@ Claude Code was upgraded, or the instructions file changed. Any of those can cha
 `stackcheck run` when that happens.
 
 `check` makes no model calls, so it is cheap to run in CI. It still needs Claude Code installed, to read its version.
+It checks the stack the lockfile was written for. A lockfile from your whole setup (`installed`) lists your own
+plugins and personal skills, so it only matches your machine; for CI, test a skills folder or a workflow.
 
 ## Reading the results
 

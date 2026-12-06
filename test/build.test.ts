@@ -151,3 +151,22 @@ test('buildPlugin with plugins: vendor copies, plugins list per case, graders fo
   assert.ok(g.includes('fired-pp__csv-summary.md') && g.includes('fired-commit-style.md'));
   assert.ok(!existsSync(join(dir, 'skills', 'csv-summary')), 'plugin skills are not copied into skills/');
 });
+
+test('with plugins loaded, a folder skill grader only takes stack:, so a same-named plugin skill is not counted', () => {
+  const strict = new RegExp(fm(firedGrader('review', true)).input_match);
+  assert.ok(strict.test('{"skill":"stack:review"}') && strict.test('{"skill":"review"}'));
+  assert.ok(!strict.test('{"skill":"cv:review"}'));
+  assert.ok(new RegExp(fm(firedGrader('review')).input_match).test('{"skill":"cv:review"}'), 'folder mode unchanged');
+});
+
+test('guard.mjs: bare call to a pinned plugin skill is denied; a pin on x does not deny other:x', () => {
+  const dir = tmp();
+  buildPlugin(dir, skills, cases, { pins: { 'sp:brainstorming': 'no', 'foo': 'no foo' } });
+  const run = (skill: string) => spawnSync('node', [join(dir, 'hooks/guard.mjs')], { input: JSON.stringify({ tool_input: { skill } }), encoding: 'utf8' }).stdout;
+  assert.match(run('brainstorming'), /deny/);
+  assert.match(run('sp:brainstorming'), /deny/);
+  assert.match(run('stack:foo'), /no foo/);
+  assert.match(run('foo'), /no foo/);
+  assert.equal(run('cv:foo'), '');
+  assert.equal(run('cv:brainstorming'), '');
+});
