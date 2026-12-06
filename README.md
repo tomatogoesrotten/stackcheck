@@ -83,7 +83,8 @@ Run `stackcheck` with no command in a terminal and you get a menu:
 └
 ```
 
-Use the arrow keys to move, Enter to choose, Space to tick items in a list, and Esc to go back. The menu starts on the
+Use the arrow keys to move, Enter to choose, and Space to tick items in a list. Esc goes back to the menu, or quits
+from the menu itself. The menu starts on the
 step it thinks you need next. Before anything that calls a model it shows the plan and the cost estimate, asks for a
 spend limit, and asks you to confirm. While a run is going it shows which arm is running and the elapsed time. When the
 run finishes it shows the results table and offers to open the HTML report in your browser.
@@ -228,7 +229,7 @@ Exit codes, for scripts and CI:
 | `0` | Every skill healthy, or the fix verified | Lockfile is current |
 | `1` | A skill is shadowed, degraded or dormant, or no fix verified | Lockfile is stale |
 | `2` | Partial or inconclusive: budget hit, run errors, too few runs | |
-| `3` | Setup error: Claude Code missing or too old, bad config, no cases | Same |
+| `3` | Setup error: Claude Code missing or too old, bad config, no cases, a broken grader | Same |
 
 ## Test cases
 
@@ -338,7 +339,8 @@ runs one skill must fire in before it is named as the rival.
 By default the agent sees no `CLAUDE.md` during a run. To test your skills together with your project instructions,
 pass `--instructions CLAUDE.md` (or set `"instructions"` in the config). The file's text is added to the agent's
 system prompt in both arms, worded the way Claude Code presents a `CLAUDE.md`. The lockfile records the file's hash,
-and `check` flags a change. In interactive mode, stackcheck asks whether to include `CLAUDE.md` when it finds one.
+and `check` flags a change. In interactive mode, stackcheck asks whether to include `CLAUDE.md` when it finds one,
+and saves a yes in `stackcheck.config.json` so later `check` and `fix` runs use it too.
 
 ## Files stackcheck writes
 

@@ -54,6 +54,7 @@ function context(): Ctx {
   const cfg = loadConfig(process.cwd(), {});
   const sr = scan(path.resolve(cfg.skillsDir));
   const owners = sr.skills.filter((s) => !s.manualOnly).map((s) => s.name);
+  if (!owners.length) throw new SetupError('Nothing to test: every skill is manual-only.');
   const withCases = new Set(owners.filter((n) => loadCases(path.resolve(CASES_ROOT), n).length));
   const dir = lastRunDir();
   const last = dir ? lastAnalysis() : null;
@@ -102,9 +103,15 @@ async function runFlow(c: Ctx): Promise<void> {
   const skill = pick.length === c.owners.length ? undefined : pick;
   let instructions = c.cfg.instructions;
   if (!instructions && fs.existsSync('CLAUDE.md')) {
-    const ok = await p.confirm({ message: 'Give the agent your CLAUDE.md as project instructions in both arms?', initialValue: true });
+    const ok = await p.confirm({ message: 'Give the agent your CLAUDE.md as project instructions in both arms? (saved in stackcheck.config.json)', initialValue: true });
     if (cancelled(ok)) return;
-    if (ok) instructions = 'CLAUDE.md';
+    if (ok) {
+      // check and fix read the config, so the choice has to live there, not only in this run
+      const file = 'stackcheck.config.json';
+      const cur = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+      fs.writeFileSync(file, JSON.stringify({ ...cur, instructions: 'CLAUDE.md' }, null, 2) + '\n');
+      instructions = 'CLAUDE.md';
+    }
   }
   if (!(await step('Plan', () => runCommand({ skill, instructions, dryRun: true })))) return;
   const max = await budget(c.cfg);
@@ -127,13 +134,14 @@ async function fixFlow(c: Ctx): Promise<void> {
   if (cancelled(name)) return;
   const saved = path.join('.stackcheck/fixes', name, 'fix.json');
   const verified = fs.existsSync(saved) ? (JSON.parse(fs.readFileSync(saved, 'utf8')) as FixDraft).verified : null;
+  const redraft = verified ? `, replaces the verified ${verified} fix` : '';
   const mode = await p.select({
     message: 'What should stackcheck do?',
     options: [
-      { value: 'verify', label: 'Draft fixes and test them', hint: 're-runs the affected cases, uses quota' },
-      { value: 'apply', label: 'Draft, test, and apply the first fix that works', hint: 'changes your skills or settings' },
-      { value: 'draft', label: 'Draft fixes only', hint: 'one model call, nothing tested' },
       ...(verified ? [{ value: 'saved', label: `Apply the ${verified} fix verified earlier`, hint: 'no model calls' }] : []),
+      { value: 'verify', label: 'Draft fixes and test them', hint: `re-runs the affected cases, uses quota${redraft}` },
+      { value: 'apply', label: 'Draft, test, and apply the first fix that works', hint: `changes your skills or settings${redraft}` },
+      { value: 'draft', label: 'Draft fixes only', hint: `one model call, nothing tested${redraft}` },
     ],
   });
   if (cancelled(mode)) return;
@@ -191,13 +199,20 @@ export async function tui(): Promise<void> {
   for (;;) {
     const choice = await menu(c);
     if (cancelled(choice) || choice === 'quit') break;
-    if (choice === 'scan') p.note(formatScan(c.sr), 'Scan', { format: (l) => l });
-    else if (choice === 'init') await initFlow(c);
-    else if (choice === 'run') await runFlow(c);
-    else if (choice === 'report') openFile(c.report!);
-    else if (choice === 'fix') await fixFlow(c);
-    else if (choice === 'check') await step('Lockfile', () => checkCommand({}));
-    c = context(); // cases, results and the lockfile may have changed
+    try {
+      if (choice === 'scan') p.note(formatScan(c.sr), 'Scan', { format: (l) => l });
+      else if (choice === 'init') await initFlow(c);
+      else if (choice === 'run') await runFlow(c);
+      else if (choice === 'report') openFile(c.report!);
+      else if (choice === 'fix') await fixFlow(c);
+      else if (choice === 'check') await step('Lockfile', () => checkCommand({}));
+    } catch (e) {
+      p.log.error(e instanceof SetupError ? e.message : String((e as Error).stack ?? e));
+    }
+    try { c = context(); } catch (e) { // cases, results and the lockfile may have changed
+      p.log.error(e instanceof SetupError ? e.message : String(e));
+      break;
+    }
   }
   process.exitCode = 0;
   p.outro('Done. Every menu item is also a command: stackcheck --help');

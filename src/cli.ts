@@ -203,6 +203,7 @@ export async function checkCommand(o: Opts): Promise<void> {
 export function buildProgram(): Command {
   const program = new Command().name('stackcheck').version(VERSION)
     .description('Run with no command in a terminal for the interactive menu.')
+    .helpCommand(true) // a root action would otherwise drop `stackcheck help <command>`
     .allowExcessArguments()
     .action(async () => {
       if (program.args.length) program.error(`error: unknown command '${program.args[0]}'`);
@@ -234,4 +235,7 @@ async function main(): Promise<void> {
 }
 
 // realpath: npx runs the bin through a symlink in node_modules/.bin
-if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  // not awaited: tui.js imports this module, and a pending top-level await here would deadlock its import
+  void main();
+}
