@@ -5,13 +5,14 @@ import { pathToFileURL } from 'node:url';
 import { Command } from 'commander';
 import { analyze, exitCode } from './analyze.js';
 import { initSkill, loadCases } from './cases.js';
+import { applyFix, draftFix, verifyFix } from './fix.js';
 import { buildLock, checkLock, readSources } from './lock.js';
 import { formatDryRun, formatTable, renderReport } from './report.js';
 import { runArms, type RunConfig } from './run.js';
 import { checkVersion, execClaude } from './runner.js';
 import { formatScan, scan } from './scan.js';
 import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
-import type { Config, Lockfile } from './types.js';
+import type { Analysis, Config, FixDraft, Lockfile } from './types.js';
 
 export type Flags = Partial<Omit<Config, 'thresholds'>> & { thresholds?: Partial<Config['thresholds']> };
 
@@ -50,10 +51,6 @@ function shared(c: Command): Command {
     .option('--model <model>').option('--judge-model <model>')
     .option('--runs <n>').option('--max-cost-usd <usd>').option('--concurrency <n>')
     .option('--allow-tools <tools...>').option('--dry-run');
-}
-
-function stub(c: Command): Command {
-  return c.action(() => { console.log('not implemented yet'); process.exitCode = 3; });
 }
 
 const CASES_ROOT = 'stackcheck/cases';
@@ -121,6 +118,49 @@ async function initCommand(o: Opts): Promise<void> {
   console.log(`Notional cost: $${cost.toFixed(2)}`);
 }
 
+function lastAnalysis(): Analysis {
+  const root = path.resolve('.stackcheck/results');
+  const runs = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => fs.existsSync(path.join(root, d, 'analysis.json'))).sort() : [];
+  if (!runs.length) throw new SetupError('No earlier run found. Run `stackcheck run` first.');
+  return JSON.parse(fs.readFileSync(path.join(root, runs[runs.length - 1]!, 'analysis.json'), 'utf8')) as Analysis;
+}
+
+async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: boolean }): Promise<void> {
+  const { cfg, sr } = await setup(o);
+  const prev = lastAnalysis().skills.find((s) => s.name === name);
+  if (!prev?.rival) throw new SetupError(`${name} has no named rival in the last run (verdict: ${prev?.verdict ?? 'not tested'}). Nothing to fix.`);
+  const owner = sr.skills.find((s) => s.name === name), rival = sr.skills.find((s) => s.name === prev.rival);
+  if (!owner || !rival) throw new SetupError(`${name} or ${prev.rival} is no longer in ${cfg.skillsDir}.`);
+  const fixDir = path.resolve('.stackcheck/fixes', name);
+  let draft: FixDraft;
+  if (o.apply && !o.verify) {
+    const f = path.join(fixDir, 'fix.json');
+    if (!fs.existsSync(f)) throw new SetupError(`No drafted fix for ${name}. Run \`stackcheck fix ${name} --verify\` first.`);
+    draft = JSON.parse(fs.readFileSync(f, 'utf8')) as FixDraft;
+  } else {
+    const d = await draftFix(execClaude, owner, rival, cfg.model, fixDir);
+    draft = d.draft;
+    console.log([`Drafts for ${name} (rival ${rival.name}) in ${path.relative(process.cwd(), fixDir)}/  (notional $${d.costUsd.toFixed(2)})`,
+      `  ${name} description: ${draft.ownerDescription}`, `  ${rival.name} description: ${draft.rivalDescription}`,
+      `  Guard hook deny reason: ${draft.denyReason}`, `  Option: remove ${rival.name} if one skill is enough (not tested).`, ''].join('\n'));
+    if (o.verify) {
+      const cases = [owner, rival].flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
+      const v = await verifyFix(execClaude, draft, lastAnalysis(), requireBudget(cfg), sr.skills, cases,
+        path.resolve('.stackcheck/results', timestamp()), path.resolve('.stackcheck/build'));
+      console.log(v.text);
+      draft.verified = v.verified;
+      fs.writeFileSync(path.join(fixDir, 'fix.json'), JSON.stringify(draft, null, 2) + '\n');
+      process.exitCode = v.verified ? 0 : v.partial ? 2 : 1;
+    }
+  }
+  if (o.apply && o.verify && !draft.verified) console.log("Nothing applied: no fix verified.");
+  else if (o.apply) {
+    const changed = applyFix(draft, sr.skills, process.cwd());
+    console.log(`Applied the ${draft.verified} fix:\n${changed.map((c) => `  ${c}`).join('\n') || '  (already in place)'}`);
+    if (draft.verified === 'hook') console.log(`Lighter pin for personal or project skills: set "${rival.name}": "user-invocable-only" under skillOverrides in settings (not testable in an eval run).`);
+  }
+}
+
 async function checkCommand(o: Opts): Promise<void> {
   if (!fs.existsSync(LOCK_FILE)) throw new SetupError(`No ${LOCK_FILE} here. Run \`stackcheck run\` first.`);
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as Lockfile;
@@ -137,7 +177,7 @@ export function buildProgram(): Command {
   });
   shared(program.command('init')).option('--force').option('--cases-per-skill <n>').action(initCommand);
   shared(program.command('run')).action(runCommand);
-  stub(shared(program.command('fix <skill>')).option('--verify').option('--apply'));
+  shared(program.command('fix <skill>')).option('--verify').option('--apply').action(fixCommand);
   shared(program.command('check')).action(checkCommand);
   return program;
 }
