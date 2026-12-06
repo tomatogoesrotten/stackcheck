@@ -1,6 +1,6 @@
 ---
 name: commit-style
-description: Writes git commit messages for code changes. Use when the user asks for a commit message or wants to describe a change for git.
+description: Team rules for commit messages - Conventional Commits type prefixes and ticket references.
 ---
 
 # Commit style
