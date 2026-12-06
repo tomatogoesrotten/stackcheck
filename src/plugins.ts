@@ -92,7 +92,7 @@ export async function pluginCost(exec: Exec, cfg: RunConfig, st: Stack, cases: C
   const shared = sharedCases(st, cases, only);
   if (!shared.length) throw new SetupError('Every tested skill belongs to a plugin you chose to leave out, so there is nothing to compare. Add skills from other plugins, or your own.');
   onArm?.(`All plugins: ${shared.length * cfg.runs} runs`);
-  const all = await runArm(exec, cfg, 'all', path.join(buildDir, 'all'), own, shared, outDir, cfg.maxCostUsd, { plugins: st.plugins });
+  const all = await runArm(exec, cfg, 'all', path.join(buildDir, 'all'), own, shared, outDir, cfg.maxCostUsd, { plugins: st.plugins, pins: st.pins });
   let cost = all.costUsd, partial = all.partial;
   let out = all.partial; // budget gone: later arms are skipped (a failed arm does not stop the others)
   const effects: PluginEffect[] = [];
@@ -107,7 +107,7 @@ export async function pluginCost(exec: Exec, cfg: RunConfig, st: Stack, cases: C
     let arm: Awaited<ReturnType<typeof runArm>>;
     try {
       arm = await runArm(exec, cfg, `without-${p.name}`, path.join(buildDir, 'without', p.name), own, sub, outDir,
-        cfg.maxCostUsd - cost, { plugins: st.plugins.filter((x) => x !== p) });
+        cfg.maxCostUsd - cost, { plugins: st.plugins.filter((x) => x !== p), pins: st.pins });
     } catch (e) {
       partial = true;
       effects.push({ ...base, with: totals(subFacts), without: null, verdict: 'not-run', error: e instanceof Error ? e.message.split('\n')[0] : String(e) });

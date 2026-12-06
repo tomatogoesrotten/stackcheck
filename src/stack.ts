@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { LISTING_BUDGET, SetupError } from './types.js';
 import { readSkill, readSkills, scan, scanSkills } from './scan.js';
+import { workflowStack } from './workflow.js';
 import type { Config, ScanResult, Skill } from './types.js';
 
 /** One installed Claude Code plugin, read from its folder in the plugin cache. */
@@ -144,9 +145,14 @@ export function inspect(cwd = process.cwd(), home = claudeDir(), projectSkills =
 }
 
 /** What a command tests: every skill the agent sees, and the plugins to load next to the test plugin. */
-export interface Stack { skills: Skill[]; plugins: StackPlugin[]; sr: ScanResult; where: string }
+export interface Stack {
+  skills: Skill[]; plugins: StackPlugin[]; sr: ScanResult; where: string;
+  pins?: Record<string, string>; // plugin skills blocked by the guard hook (a workflow replaced them with a fork)
+}
 
 export function loadStack(cfg: Config, cwd = process.cwd()): Stack {
+  // a workflow's project skills are .claude/skills, where export writes them
+  if (cfg.stack === 'workflow') return workflowStack(cwd, false, claudeDir());
   if (cfg.stack === 'folder') {
     const sr = scan(path.resolve(cwd, cfg.skillsDir));
     return { skills: sr.skills, plugins: [], sr, where: cfg.skillsDir };

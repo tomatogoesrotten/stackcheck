@@ -15,8 +15,12 @@ import { checkVersion, execClaude } from './runner.js';
 import { fileKey } from './build.js';
 import { formatPluginDryRun, formatPluginReport, pluginCost, pluginExitCode } from './plugins.js';
 import { formatScan } from './scan.js';
-import { claudeDir, formatStack, inspect, loadStack, pluginVersions } from './stack.js';
-import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
+import { claudeDir, discover, formatStack, inspect, loadStack, pluginVersions } from './stack.js';
+import { DEFAULT_CONFIG, EST_GEN_USD, EST_RUN_USD_INSTALLED, SetupError, VERSION } from './types.js';
+import {
+  HANDOFFS_ROOT, WORKFLOW_FILE, WORKFLOW_SKILLS, applyExport, exportPlan, forkSkill, formatWorkflow, formatWorkflowResult,
+  generateHandoff, loadHandoffs, pairs, readWorkflow, resolveWorkflow, testWorkflow, workflowStack, writeWorkflow, type Workflow,
+} from './workflow.js';
 import type { Analysis, Config, FixDraft, Lockfile, Skill } from './types.js';
 
 export type Flags = Partial<Omit<Config, 'thresholds'>> & { thresholds?: Partial<Config['thresholds']> };
@@ -34,7 +38,7 @@ export function loadConfig(cwd: string, flags: Flags): Config {
   if (!flags.stack && (flags.skillsDir !== undefined
     || (!fromFile.stack && (fromFile.skillsDir !== undefined || cfg.harness === 'codex')))) cfg.stack = 'folder';
   if (cfg.harness !== 'claude' && cfg.harness !== 'codex') throw new SetupError(`Unknown harness "${cfg.harness}": use claude or codex.`);
-  if (cfg.stack !== 'folder' && cfg.stack !== 'installed') throw new SetupError(`Unknown stack "${cfg.stack}": use installed or folder.`);
+  if (!['folder', 'installed', 'workflow'].includes(cfg.stack)) throw new SetupError(`Unknown stack "${cfg.stack}": use installed, workflow or folder.`);
   if (cfg.harness === 'codex' && cfg.stack !== 'folder') throw new SetupError('The Codex harness tests a skills folder only. Pass --skills <dir> or --stack folder.');
   return cfg;
 }
@@ -97,7 +101,7 @@ async function setup(o: Opts, runsAgent: boolean) {
     && (cfg.stack === 'folder' || !o.skill || f.skills.some((n) => o.skill!.includes(n))));
   if (clash.length) throw new SetupError(`Fix these skill names first:\n${clash.map((f) => `  ${f.message}`).join('\n')}`);
   const unknown = (o.skill ?? []).filter((n) => !sr.skills.some((s) => s.name === n));
-  if (unknown.length) throw new SetupError(`Unknown skill: ${unknown.join(', ')}${cfg.stack === 'installed' ? '. Plugin skills are named <plugin>:<skill>; `stackcheck scan` lists them.' : ''}`);
+  if (unknown.length) throw new SetupError(`Unknown skill: ${unknown.join(', ')}${cfg.stack !== 'folder' ? '. Plugin skills are named <plugin>:<skill>; `stackcheck scan` lists them.' : ''}`);
   const testable = sr.skills.filter((s) => !s.manualOnly && (!o.skill || o.skill.includes(s.name)));
   if (testable.length === 0) throw new SetupError('Nothing to test: every selected skill is manual-only.');
   instructionsLock(cfg); // fails early when the file is missing
@@ -138,7 +142,7 @@ export async function runCommand(o: Opts): Promise<void> {
   }
   const rc = requireBudget(cfg);
   const outDir = path.resolve('.stackcheck/results', timestamp());
-  const arms = await runArms(execClaude, rc, sr.skills, cases, outDir, path.resolve('.stackcheck/build'), sr.rivals, o.onArm, st.plugins);
+  const arms = await runArms(execClaude, rc, sr.skills, cases, outDir, path.resolve('.stackcheck/build'), sr.rivals, o.onArm, st.plugins, st.pins);
   const a = analyze({ stack: arms.stack, solo: arms.solo, owners: owners.map((s) => s.name), cfg,
     claudeVersion: arms.claudeVersion, costUsd: arms.costUsd, partial: arms.partial });
   fs.writeFileSync(path.join(outDir, 'analysis.json'), JSON.stringify(a, null, 2) + '\n');
@@ -156,7 +160,7 @@ export async function runCommand(o: Opts): Promise<void> {
 
 export async function initCommand(o: Opts): Promise<void> {
   const { cfg, testable: owners } = await setup(o, false);
-  if (!o.skill && cfg.stack === 'installed') {
+  if (!o.skill && cfg.stack !== 'folder') {
     throw new SetupError(`Your setup has ${owners.length} skills; pick the ones to write cases for: \`stackcheck init --skill <name> ...\` (\`stackcheck scan\` lists them, one model call each).`);
   }
   if (o.dryRun) {
@@ -209,7 +213,7 @@ export async function fixCommand(name: string, o: Opts & { verify?: boolean; app
     if (o.verify) {
       const cases = [owner, rival].flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
       const v = await verifyFix(execClaude, draft, lastAnalysis(), requireBudget(cfg), sr.skills, cases,
-        path.resolve('.stackcheck/results', timestamp()), path.resolve('.stackcheck/build'), st.plugins);
+        path.resolve('.stackcheck/results', timestamp()), path.resolve('.stackcheck/build'), st.plugins, st.pins);
       console.log(v.text);
       draft.verified = v.verified;
       fs.writeFileSync(path.join(fixDir, 'fix.json'), JSON.stringify(draft, null, 2) + '\n');
@@ -240,7 +244,7 @@ export async function checkCommand(o: Opts): Promise<void> {
 /** One arm with every plugin, then one per plugin left out: what each plugin costs and does to the other skills. */
 export async function pluginsCommand(o: Opts): Promise<void> {
   const { cfg, st, testable } = await setup(o, true);
-  if (cfg.stack !== 'installed') throw new SetupError('`plugins` measures your installed setup. Drop --skills (or skillsDir in the config), or pass --stack installed.');
+  if (cfg.stack === 'folder') throw new SetupError('`plugins` measures plugins: use your installed setup or a workflow. Drop --skills (or skillsDir in the config), or pass --stack installed.');
   const unknown = (o.plugin ?? []).filter((n) => !st.plugins.some((p) => p.name === n || p.id === n));
   if (unknown.length) throw new SetupError(`Not an enabled plugin: ${unknown.join(', ')}. \`stackcheck stack\` lists them.`);
   if (!st.plugins.length) throw new SetupError('No enabled plugins to measure.');
@@ -257,6 +261,97 @@ export async function pluginsCommand(o: Opts): Promise<void> {
   console.log(text);
   console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'plugins.md'))}`);
   process.exitCode = pluginExitCode(r);
+}
+
+export function workflowShow(): void {
+  const w = readWorkflow();
+  const r = resolveWorkflow(w, discover());
+  console.log(formatWorkflow(w, r));
+  process.exitCode = r.problems.length ? 1 : 0;
+}
+
+export interface WorkflowInit { name: string; description?: string; plugin?: string[]; skill?: string[]; step: string[]; force?: boolean }
+
+/** Start a workflow from its steps. The plugins that own a step and the steps without a plugin are always in; --plugin and --skill add more. */
+export function workflowInit(o: WorkflowInit): void {
+  if (fs.existsSync(WORKFLOW_FILE) && !o.force) throw new SetupError(`${WORKFLOW_FILE} exists; pass --force to replace it.`);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(o.name)) throw new SetupError(`"${o.name}" is not a valid workflow name (kebab-case).`);
+  const installed = discover();
+  const owner = (s: string) => installed.plugins.find((p) => p.skills.some((x) => x.name === s));
+  const plugins = [...new Set([...o.step.map(owner).filter((p) => p !== undefined).map((p) => p.id), ...(o.plugin ?? [])])];
+  const w: Workflow = { name: o.name, description: o.description ?? `The ${o.name} workflow.`, plugins,
+    skills: [...new Set([...o.step.filter((s) => !owner(s)), ...(o.skill ?? [])])], steps: o.step };
+  const r = resolveWorkflow(w, installed);
+  writeWorkflow(w);
+  console.log(`Wrote ${WORKFLOW_FILE}.\n\n${formatWorkflow(w, r)}`);
+  process.exitCode = r.problems.length ? 1 : 0;
+}
+
+/** Copy a plugin skill into stackcheck/skills so it can be changed; the workflow uses the copy from then on. */
+export function workflowFork(skill: string, o: { as?: string }): void {
+  const w = readWorkflow();
+  const original = discover().plugins.flatMap((p) => p.skills).find((s) => s.name === skill);
+  if (!original) throw new SetupError(`${skill} is not an installed plugin skill (names look like <plugin>:<skill>).`);
+  // not the bare name: the hook that blocks the original matches its short name too
+  const as = o.as ?? `${w.name}-${skill.slice(skill.indexOf(':') + 1)}`;
+  writeWorkflow(forkSkill(w, original, as));
+  console.log([`Copied ${skill} to ${WORKFLOW_SKILLS}/${as}/. Change its SKILL.md as you like.`,
+    `The workflow now uses ${as}. In tests and after export, a hook blocks ${skill} so the agent loads ${as} instead.`].join('\n'));
+}
+
+/** Hand-off cases for each pair of steps (written when missing), run on the workflow's stack and optionally on yours. */
+export async function workflowTest(o: Opts & { mine?: boolean }): Promise<void> {
+  const cfg = loadConfig(process.cwd(), { ...flagsOf(o), stack: 'workflow' });
+  await checkVersion(execClaude);
+  const w = readWorkflow();
+  if (w.steps.length < 2) throw new SetupError('A workflow needs at least two steps to test hand-offs between them.');
+  const team = workflowStack(process.cwd(), false, claudeDir());
+  const have = loadHandoffs(w);
+  const missing = pairs(w).filter(([a, b]) => !have.some((c) => c.owner === a && c.next === b));
+  const arms = o.mine ? 2 : 1;
+  if (o.dryRun) {
+    const n = have.length + missing.length * cfg.casesPerSkill;
+    const usd = n * cfg.runs * arms * EST_RUN_USD_INSTALLED + missing.length * EST_GEN_USD;
+    console.log([...pairs(w).map(([a, b]) => `${a} -> ${b}: ${missing.some(([x, y]) => x === a && y === b) ? `no cases yet, ${cfg.casesPerSkill} to write (one model call)` : `${have.filter((c) => c.owner === a && c.next === b).length} cases`}`),
+      '', `Runs: ${n * cfg.runs * arms} (${n} cases x ${cfg.runs} runs${o.mine ? ' x 2 stacks' : ''})`,
+      `Estimated notional cost: up to $${usd.toFixed(2)}${missing.length ? ` (including ${missing.length} case-writing calls)` : ''}`].join('\n'));
+    return;
+  }
+  const rc = requireBudget(cfg);
+  let spent = 0;
+  for (const [a, b] of missing) {
+    if (rc.maxCostUsd - spent < EST_GEN_USD) throw new SetupError('The budget ran out while writing hand-off cases (the ones written so far are kept). Run again with a higher --max-cost-usd.');
+    const find = (n: string) => team.skills.find((s) => s.name === n)!;
+    spent += await generateHandoff(execClaude, find(a), find(b), cfg.casesPerSkill, cfg.model);
+    console.log(`${a} -> ${b}: wrote ${cfg.casesPerSkill} hand-off cases to ${HANDOFFS_ROOT}/. Read them before trusting a verdict.`);
+  }
+  if (rc.maxCostUsd - spent < EST_RUN_USD_INSTALLED) throw new SetupError(`The cases are written ($${spent.toFixed(2)}), but too little budget is left for any run. Run again to test them.`);
+  const outDir = path.resolve('.stackcheck/results', timestamp());
+  const r = await testWorkflow(execClaude, { ...rc, maxCostUsd: rc.maxCostUsd - spent }, team, loadHandoffs(w), outDir,
+    path.resolve('.stackcheck/build'), o.mine ? workflowStack(process.cwd(), true, claudeDir()) : undefined, o.onArm);
+  r.costUsd += spent;
+  const text = formatWorkflowResult(r);
+  fs.writeFileSync(path.join(outDir, 'workflow.json'), JSON.stringify(r, null, 2) + '\n');
+  fs.writeFileSync(path.join(outDir, 'workflow.md'), `# ${w.name} workflow hand-offs\n\n\`\`\`\n${text}\n\`\`\`\n`);
+  console.log(text);
+  console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'workflow.md'))}`);
+  process.exitCode = r.team.some((s) => s.verdict !== 'hands-off' && s.verdict !== 'inconclusive') ? 1 : r.partial || r.team.some((s) => s.verdict === 'inconclusive') ? 2 : 0;
+}
+
+/** What export writes into the project; with apply, write it. */
+export function workflowExport(o: { apply?: boolean; force?: boolean }): void {
+  const w = readWorkflow();
+  const r = resolveWorkflow(w, discover());
+  if (r.problems.length) throw new SetupError(`Fix the workflow first:\n${r.problems.map((x) => `  ${x}`).join('\n')}`);
+  const plan = exportPlan(w, r);
+  const rel = (f: string) => path.relative(process.cwd(), f);
+  console.log([`Export of the ${w.name} workflow:`,
+    ...plan.writes.map((x) => `  write ${rel(x.file)}`), ...plan.copies.map((c) => `  ${c.replace ? 'REPLACE (the project copy differs)' : 'copy'} ${rel(c.from)} -> ${rel(c.to)}`),
+    `  .claude/settings.json turns on: ${r.plugins.map((p) => p.id).join(', ') || 'no plugins'}`,
+    ...plan.notes.map((n) => `  note: ${n}`)].join('\n'));
+  if (!o.apply) { console.log('\nNothing written. Run `stackcheck workflow export --apply` to write it.'); return; }
+  applyExport(plan, o.force);
+  console.log('\nWritten. Commit .claude/ so the team gets it: Claude Code asks each teammate to install the listed plugins when they trust the project.');
 }
 
 async function startTui(): Promise<void> {
@@ -290,6 +385,22 @@ export function buildProgram(): Command {
   shared(program.command('check').description('is stackcheck.lock.json still current? no model calls')).action((o: Opts) => checkCommand(o));
   shared(program.command('plugins').description('what each enabled plugin costs and does to your other skills; one arm per plugin left out'))
     .option('--plugin <name...>', 'only leave out these plugins').action((o: Opts) => pluginsCommand(o));
+  const wf = program.command('workflow').description(`a role's workflow: its plugins, skills and steps, in ${WORKFLOW_FILE}`);
+  wf.command('show', { isDefault: true }).description('show the workflow and whether it matches what is installed; no model calls').action(workflowShow);
+  wf.command('init').description('start a workflow from its steps')
+    .requiredOption('--name <name>', 'kebab-case name, e.g. swe')
+    .requiredOption('--step <skill...>', 'skills in order; plugin skills as <plugin>:<skill>')
+    .option('--description <text>', 'what the workflow is for')
+    .option('--plugin <id...>', 'plugins in the stack (default: the ones that own a step)')
+    .option('--skill <name...>', 'personal or project skills in the stack (default: the steps without a plugin)')
+    .option('--force', 'replace an existing workflow').action(workflowInit);
+  wf.command('fork <skill>').description('copy a plugin skill into stackcheck/skills to change it; the workflow uses the copy')
+    .option('--as <name>', 'name of the copy (default: the skill name without the plugin)').action(workflowFork);
+  shared(wf.command('test').description("hand-off tests: does each step's skill follow the one before? writes missing cases first"))
+    .option('--mine', 'also run on your own setup with the workflow on top').action((o: Opts & { mine?: boolean }) => workflowTest(o));
+  wf.command('export').description('write the workflow into the project (.claude/settings.json and .claude/skills) for the team')
+    .option('--apply', 'write it; without this, only show what would change')
+    .option('--force', "with --apply: replace project skills that differ from the workflow's copy").action(workflowExport);
   return program;
 }
 

@@ -183,7 +183,7 @@ export function formatDryRun(owners: { name: string; cases: string[] }[], cfg: C
   const n = owners.reduce((x, o) => x + o.cases.length, 0);
   const stack = n * cfg.runs;
   const total = stack * 2; // solo arms at most repeat every owner's cases
-  const [usd, sec] = cfg.stack === 'installed' ? [EST_RUN_USD_INSTALLED, EST_RUN_SECONDS_INSTALLED] : [EST_RUN_USD, EST_RUN_SECONDS];
+  const [usd, sec] = cfg.stack !== 'folder' ? [EST_RUN_USD_INSTALLED, EST_RUN_SECONDS_INSTALLED] : [EST_RUN_USD, EST_RUN_SECONDS];
   const secs = Math.ceil((total * sec) / cfg.concurrency);
   return [
     ...owners.map((o) => `${o.name}: ${o.cases.length} cases (${o.cases.join(', ')})`),

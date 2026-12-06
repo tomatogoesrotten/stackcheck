@@ -96,7 +96,7 @@ export async function draftFix(exec: Exec, owner: Skill, rival: Skill, model: st
 
 /** Description rewrite first, guard hook second; stops at the first fix that verifies. Runs only in buildDir. */
 export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg: RunConfig, skills: Skill[], cases: Case[],
-  outDir: string, buildDir: string, plugins: StackPlugin[] = []): Promise<{ verified: FixDraft['verified']; partial: boolean; text: string }> {
+  outDir: string, buildDir: string, plugins: StackPlugin[] = [], pins: Record<string, string> = {}): Promise<{ verified: FixDraft['verified']; partial: boolean; text: string }> {
   const t = cfg.thresholds;
   const ownerPrev = prev.skills.find((s) => s.name === draft.owner);
   if (!ownerPrev?.solo) throw new SetupError(`The last run has no solo numbers for ${draft.owner}; run \`stackcheck run\` first.`);
@@ -113,7 +113,7 @@ export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg
     lines.push(`Description rewrite: not tested, ${inPlugin.join(' and ')} ship${inPlugin.length === 1 ? 's' : ''} in a plugin and a plugin update would undo the edit.`, '');
   } else {
     const d = await runArm(exec, cfg, 'verify-desc', path.join(buildDir, 'verify-desc'), skills, [...ownerCases, ...rivalCases], outDir, budget,
-      { descriptions: { [draft.owner]: draft.ownerDescription, [draft.rival]: draft.rivalDescription }, plugins });
+      { descriptions: { [draft.owner]: draft.ownerDescription, [draft.rival]: draft.rivalDescription }, plugins, pins });
     budget -= d.costUsd;
     const ownerAfter = armStats(of(d.facts, draft.owner));
     const rivalAfter = rivalCases.length ? armStats(of(d.facts, draft.rival)) : null;
@@ -128,7 +128,7 @@ export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg
   if (cfg.harness === 'codex') return { verified: null, partial: false, text: [...lines, 'Guard hook not tested: it is a Claude Code PreToolUse hook, Codex has no equivalent.'].join('\n') };
 
   const h = await runArm(exec, cfg, 'verify-hook', path.join(buildDir, 'verify-hook'), skills, ownerCases, outDir, budget,
-    { pins: { [draft.rival]: draft.denyReason }, plugins });
+    { pins: { ...pins, [draft.rival]: draft.denyReason }, plugins });
   const hookAfter = armStats(of(h.facts, draft.owner));
   const hookOk = !h.partial && isVerified('hook', ownerPrev.solo, hookAfter, null, null, t);
   lines.push('Guard hook (stack arm, owner cases):', formatBeforeAfter([
