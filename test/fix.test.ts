@@ -152,3 +152,34 @@ test('applyFix: hook merges pins without duplicating settings; refuses on hash c
   assert.ok(fs.readFileSync(path.join(proj, 'skills', 'commit-style', 'SKILL.md'), 'utf8').includes('description: Owner desc.'));
   assert.throws(() => applyFix({ ...dr, verified: 'description' }, scan(path.join(proj, 'skills')).skills, proj), /changed since/);
 });
+
+test('setDescription keeps CRLF files CRLF', () => {
+  const crlf = fs.readFileSync('fixtures/skills/csv-summary/SKILL.md', 'utf8').replace(/\n/g, '\r\n');
+  const out = setDescription(crlf, 'New one.');
+  assert.ok(out.includes('description: New one.\r\n'));
+  assert.equal(out.replace(/\r\n/g, '').includes('\n'), false, 'no bare LF');
+});
+
+test('applyFix refuses foreign hook files and bad settings before writing anything', () => {
+  const proj = tmp();
+  fs.cpSync('fixtures/skills', path.join(proj, 'skills'), { recursive: true });
+  const skills = scan(path.join(proj, 'skills')).skills;
+  const dr: FixDraft = { ...draft(), verified: 'hook', hashes: Object.fromEntries(skills.map((s) => [s.name, s.hash])) };
+  const hooks = path.join(proj, '.claude', 'hooks');
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(path.join(proj, '.claude', 'settings.json'), '{ // comment\n}');
+  assert.throws(() => applyFix(dr, skills, proj), /not plain JSON/);
+  assert.equal(fs.existsSync(path.join(hooks, 'guard.mjs')), false, 'nothing written');
+  fs.writeFileSync(path.join(proj, '.claude', 'settings.json'), '{}');
+  fs.writeFileSync(path.join(hooks, 'guard.mjs'), '// mine');
+  assert.throws(() => applyFix(dr, skills, proj), /not written by stackcheck/);
+  assert.equal(fs.readFileSync(path.join(hooks, 'guard.mjs'), 'utf8'), '// mine');
+});
+
+test('verifyFix needs the rival baseline when the rival has cases', async () => {
+  const { exec, labels } = fakeExec([]);
+  const d = tmp();
+  const noRival = { ...prev, skills: prev.skills.slice(0, 1) };
+  await assert.rejects(verifyFix(exec, draft(), noRival, cfg, sr.skills, cases, path.join(d, 'out'), path.join(d, 'build')), /no stack numbers for gitmoji-commits/);
+  assert.equal(labels.length, 0, 'no eval spent');
+});

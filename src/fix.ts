@@ -99,6 +99,7 @@ export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg
   const rivalPrev = prev.skills.find((s) => s.name === draft.rival)?.stack ?? null;
   const ownerCases = cases.filter((c) => c.owner === draft.owner);
   const rivalCases = cases.filter((c) => c.owner === draft.rival);
+  if (rivalCases.length && !rivalPrev) throw new SetupError(`The last run has no stack numbers for ${draft.rival}; run \`stackcheck run\` without --skill first.`);
   const of = <T extends { owner: string }>(facts: T[], who: string) => facts.filter((f) => f.owner === who);
   const lines = [`Solo baseline for ${draft.owner}: trigger ${ownerPrev.solo.triggerRate.toFixed(2)}, fidelity ${ownerPrev.solo.fidelity?.toFixed(2) ?? '-'}`, ''];
   let budget = cfg.maxCostUsd;
@@ -134,32 +135,57 @@ export function applyFix(draft: FixDraft, skills: Skill[], projectRoot: string):
   for (const n of [draft.owner, draft.rival]) {
     if (byName(n)?.hash !== draft.hashes[n]) throw new SetupError(`${n} changed since the fix was drafted. Run \`stackcheck fix ${draft.owner}\` again.`);
   }
-  const changed: string[] = [];
+  // Everything is read and validated before the first write, so a bad file never leaves a half-applied fix.
+  const writes: { file: string; content: string; old?: string }[] = [];
   if (draft.verified === 'description') {
     for (const [n, desc] of [[draft.owner, draft.ownerDescription], [draft.rival, draft.rivalDescription]] as const) {
-      const f = path.join(byName(n)!.dir, 'SKILL.md');
-      fs.writeFileSync(f, setDescription(fs.readFileSync(f, 'utf8'), desc));
-      changed.push(path.relative(projectRoot, f));
+      const file = path.join(byName(n)!.dir, 'SKILL.md');
+      const old = fs.readFileSync(file, 'utf8');
+      writes.push({ file, content: setDescription(old, desc), old });
     }
-    return changed;
+  } else {
+    const hooksDir = path.join(projectRoot, '.claude', 'hooks');
+    const readJson = (file: string): unknown => {
+      if (!fs.existsSync(file)) return undefined;
+      try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
+        throw new SetupError(`${file} is not plain JSON (${(e as Error).message}); add the guard hook by hand from .stackcheck/fixes/${draft.owner}/hooks/.`);
+      }
+    };
+    const pins = readJson(path.join(hooksDir, 'guard.json')) ?? {};
+    if (typeof pins !== 'object' || Array.isArray(pins) || Object.values(pins as object).some((v) => typeof v !== 'string')) {
+      throw new SetupError(`${path.join(hooksDir, 'guard.json')} is not a map of skill name to deny reason; it was not written by stackcheck.`);
+    }
+    const files = guardFiles({ ...(pins as Record<string, string>), [draft.rival]: draft.denyReason }, 'project');
+    const script = files.find((x) => x.path === 'hooks/guard.mjs')!;
+    const scriptFile = path.join(hooksDir, 'guard.mjs');
+    if (fs.existsSync(scriptFile) && fs.readFileSync(scriptFile, 'utf8') !== script.content) {
+      throw new SetupError(`${scriptFile} exists and was not written by stackcheck; not overwriting it.`);
+    }
+    const settingsFile = path.join(projectRoot, '.claude', 'settings.json');
+    const settings = (readJson(settingsFile) ?? {}) as { hooks?: { PreToolUse?: unknown } };
+    const pre = settings.hooks?.PreToolUse ?? [];
+    if (typeof settings !== 'object' || Array.isArray(settings) || !Array.isArray(pre)) {
+      throw new SetupError(`${settingsFile} has an unexpected shape; add the guard hook by hand from .stackcheck/fixes/${draft.owner}/hooks/.`);
+    }
+    const entry = JSON.parse(files.find((x) => x.path === 'hooks/hooks.json')!.content).hooks.PreToolUse[0];
+    writes.push({ file: scriptFile, content: script.content },
+      { file: path.join(hooksDir, 'guard.json'), content: files.find((x) => x.path === 'hooks/guard.json')!.content });
+    if (!pre.some((e: { hooks?: { command?: string }[] }) => e?.hooks?.some((h) => h.command === entry.hooks[0].command))) {
+      settings.hooks = { ...settings.hooks, PreToolUse: [...pre, entry] };
+      writes.push({ file: settingsFile, content: JSON.stringify(settings, null, 2) + '\n' });
+    }
   }
-  const claudeDir = path.join(projectRoot, '.claude');
-  const pinsFile = path.join(claudeDir, 'hooks', 'guard.json');
-  const pins = fs.existsSync(pinsFile) ? JSON.parse(fs.readFileSync(pinsFile, 'utf8')) as Record<string, string> : {};
-  const files = guardFiles({ ...pins, [draft.rival]: draft.denyReason }, 'project');
-  fs.mkdirSync(path.join(claudeDir, 'hooks'), { recursive: true });
-  for (const f of files.filter((x) => x.path !== 'hooks/hooks.json')) {
-    fs.writeFileSync(path.join(claudeDir, f.path), f.content);
-    changed.push(path.relative(projectRoot, path.join(claudeDir, f.path)));
+  const done: typeof writes = [];
+  try {
+    for (const w of writes) {
+      fs.mkdirSync(path.dirname(w.file), { recursive: true });
+      fs.writeFileSync(w.file, w.content);
+      done.push(w);
+    }
+  } catch (e) {
+    // ponytail: best-effort rollback of skill files only; new hook files are harmless until settings.json names them
+    for (const w of done) if (w.old !== undefined) fs.writeFileSync(w.file, w.old);
+    throw e;
   }
-  const entry = JSON.parse(files.find((x) => x.path === 'hooks/hooks.json')!.content).hooks.PreToolUse[0];
-  const settingsFile = path.join(claudeDir, 'settings.json');
-  const settings = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {};
-  const pre: { hooks?: { command?: string }[] }[] = ((settings.hooks ??= {}).PreToolUse ??= []);
-  if (!pre.some((e) => e.hooks?.some((h) => h.command === entry.hooks[0].command))) {
-    pre.push(entry);
-    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
-    changed.push(path.relative(projectRoot, settingsFile));
-  }
-  return changed;
+  return writes.map((w) => path.relative(projectRoot, w.file));
 }

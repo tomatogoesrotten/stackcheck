@@ -153,7 +153,8 @@ async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: bo
       process.exitCode = v.verified ? 0 : v.partial ? 2 : 1;
     }
   }
-  if (o.apply) {
+  if (o.apply && o.verify && !draft.verified) console.log("Nothing applied: no fix verified.");
+  else if (o.apply) {
     const changed = applyFix(draft, sr.skills, process.cwd());
     console.log(`Applied the ${draft.verified} fix:\n${changed.map((c) => `  ${c}`).join('\n') || '  (already in place)'}`);
     if (draft.verified === 'hook') console.log(`Lighter pin for personal or project skills: set "${rival.name}": "user-invocable-only" under skillOverrides in settings (not testable in an eval run).`);

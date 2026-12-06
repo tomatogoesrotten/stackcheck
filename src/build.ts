@@ -49,7 +49,9 @@ export function setDescription(skillMd: string, description: string): string {
   if (!m) return skillMd;
   const doc = parseDocument(m[1]!);
   doc.set('description', description);
-  return `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---` + skillMd.slice(m[0].length);
+  const eol = m[0].includes('\r\n') ? '\r\n' : '\n'; // keep CRLF files CRLF
+  const fm = doc.toString({ lineWidth: 0 }).trimEnd().split('\n').join(eol);
+  return `---${eol}${fm}${eol}---` + skillMd.slice(m[0].length);
 }
 
 export function buildPlugin(dir: string, skills: Skill[], cases: Case[], opts: {
