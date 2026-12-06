@@ -30,10 +30,11 @@ export function loadConfig(cwd: string, flags: Flags): Config {
   return cfg;
 }
 
-interface Opts {
+export interface Opts {
   skills?: string; skill?: string[]; model?: string; judgeModel?: string; runs?: string; maxCostUsd?: string;
   concurrency?: string; allowTools?: string[]; dryRun?: boolean; force?: boolean; casesPerSkill?: string;
   harness?: string; instructions?: string;
+  onArm?: (msg: string) => void; // TUI progress
 }
 
 function flagsOf(o: Opts): Flags {
@@ -52,17 +53,21 @@ function flagsOf(o: Opts): Flags {
 
 function shared(c: Command): Command {
   return c
-    .option('--skills <dir>', 'skills folder')
-    .option('--skill <name...>', 'limit to these skills')
-    .option('--model <model>').option('--judge-model <model>')
-    .option('--runs <n>').option('--max-cost-usd <usd>').option('--concurrency <n>')
-    .option('--allow-tools <tools...>').option('--dry-run')
+    .option('--skills <dir>', 'skills folder (default .claude/skills)')
+    .option('--skill <name...>', 'only these skills')
+    .option('--model <model>', 'model that runs the cases (default sonnet)')
+    .option('--judge-model <model>', 'model for llm graders (default haiku)')
+    .option('--runs <n>', 'runs per case in each arm (default 3)')
+    .option('--max-cost-usd <usd>', 'spend limit; required by run and fix --verify')
+    .option('--concurrency <n>', 'runs in parallel, 1 to 8 (default 4)')
+    .option('--allow-tools <tools...>', 'tools the agent may use (default Write Edit)')
+    .option('--dry-run', 'show the plan and cost estimate; no model calls')
     .option('--harness <agent>', 'claude (default) or codex')
     .option('--instructions <file>', 'project instructions (e.g. CLAUDE.md) given to the agent in both arms');
 }
 
-const CASES_ROOT = 'stackcheck/cases';
-const LOCK_FILE = 'stackcheck.lock.json';
+export const CASES_ROOT = 'stackcheck/cases';
+export const LOCK_FILE = 'stackcheck.lock.json';
 
 /** Version check, scan, and the owners to test (non-manual skills, filtered by --skill). */
 async function setup(o: Opts, runsAgent: boolean) {
@@ -94,7 +99,7 @@ function requireBudget(cfg: Config): RunConfig {
 
 const timestamp = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 
-async function runCommand(o: Opts): Promise<void> {
+export async function runCommand(o: Opts): Promise<void> {
   const { cfg, sr, owners } = await setup(o, true);
   const cases = owners.flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
   const missing = owners.filter((s) => !cases.some((c) => c.owner === s.name)).map((s) => s.name);
@@ -105,7 +110,7 @@ async function runCommand(o: Opts): Promise<void> {
   }
   const rc = requireBudget(cfg);
   const outDir = path.resolve('.stackcheck/results', timestamp());
-  const arms = await runArms(execClaude, rc, sr.skills, cases, outDir, path.resolve('.stackcheck/build'), sr.rivals);
+  const arms = await runArms(execClaude, rc, sr.skills, cases, outDir, path.resolve('.stackcheck/build'), sr.rivals, o.onArm);
   const a = analyze({ stack: arms.stack, solo: arms.solo, owners: owners.map((s) => s.name), cfg,
     claudeVersion: arms.claudeVersion, costUsd: arms.costUsd, partial: arms.partial });
   fs.writeFileSync(path.join(outDir, 'analysis.json'), JSON.stringify(a, null, 2) + '\n');
@@ -118,7 +123,7 @@ async function runCommand(o: Opts): Promise<void> {
   process.exitCode = exitCode(a);
 }
 
-async function initCommand(o: Opts): Promise<void> {
+export async function initCommand(o: Opts): Promise<void> {
   const { cfg, owners } = await setup(o, false);
   if (o.dryRun) {
     console.log(`One generator call per skill without cases (${cfg.casesPerSkill} cases each, model ${cfg.model}):`);
@@ -136,14 +141,20 @@ async function initCommand(o: Opts): Promise<void> {
   console.log(`Notional cost: $${cost.toFixed(2)}`);
 }
 
-function lastAnalysis(): Analysis {
+/** The newest results folder that holds an analysis, if any. */
+export function lastRunDir(): string | undefined {
   const root = path.resolve('.stackcheck/results');
   const runs = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => fs.existsSync(path.join(root, d, 'analysis.json'))).sort() : [];
-  if (!runs.length) throw new SetupError('No earlier run found. Run `stackcheck run` first.');
-  return JSON.parse(fs.readFileSync(path.join(root, runs[runs.length - 1]!, 'analysis.json'), 'utf8')) as Analysis;
+  return runs.length ? path.join(root, runs[runs.length - 1]!) : undefined;
 }
 
-async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: boolean }): Promise<void> {
+export function lastAnalysis(): Analysis {
+  const dir = lastRunDir();
+  if (!dir) throw new SetupError('No earlier run found. Run `stackcheck run` first.');
+  return JSON.parse(fs.readFileSync(path.join(dir, 'analysis.json'), 'utf8')) as Analysis;
+}
+
+export async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: boolean }): Promise<void> {
   const { cfg, sr } = await setup(o, Boolean(o.verify));
   const prev = lastAnalysis().skills.find((s) => s.name === name);
   if (!prev?.rival) throw new SetupError(`${name} has no named rival in the last run (verdict: ${prev?.verdict ?? 'not tested'}). Nothing to fix.`);
@@ -179,7 +190,7 @@ async function fixCommand(name: string, o: Opts & { verify?: boolean; apply?: bo
   }
 }
 
-async function checkCommand(o: Opts): Promise<void> {
+export async function checkCommand(o: Opts): Promise<void> {
   if (!fs.existsSync(LOCK_FILE)) throw new SetupError(`No ${LOCK_FILE} here. Run \`stackcheck run\` first.`);
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as Lockfile;
   const cfg = loadConfig(process.cwd(), flagsOf(o));
@@ -190,14 +201,26 @@ async function checkCommand(o: Opts): Promise<void> {
 }
 
 export function buildProgram(): Command {
-  const program = new Command().name('stackcheck').version(VERSION);
-  shared(program.command('scan')).action((o: Opts) => {
+  const program = new Command().name('stackcheck').version(VERSION)
+    .description('Run with no command in a terminal for the interactive menu.')
+    .helpCommand(true) // a root action would otherwise drop `stackcheck help <command>`
+    .allowExcessArguments()
+    .action(async () => {
+      if (program.args.length) program.error(`error: unknown command '${program.args[0]}'`);
+      if (!process.stdin.isTTY || !process.stdout.isTTY) return program.help();
+      await (await import('./tui.js')).tui();
+    });
+  shared(program.command('scan').description('static checks and likely rivals; no model calls')).action((o: Opts) => {
     console.log(formatScan(scan(path.resolve(loadConfig(process.cwd(), flagsOf(o)).skillsDir))));
   });
-  shared(program.command('init')).option('--force').option('--cases-per-skill <n>').action(initCommand);
-  shared(program.command('run')).action(runCommand);
-  shared(program.command('fix <skill>')).option('--verify').option('--apply').action(fixCommand);
-  shared(program.command('check')).action(checkCommand);
+  shared(program.command('init').description('write test cases for skills that have none; one model call per skill'))
+    .option('--force', 'regenerate cases that already exist')
+    .option('--cases-per-skill <n>', 'cases per skill (default 3)').action((o: Opts) => initCommand(o));
+  shared(program.command('run').description('test the stack; writes the report and the lockfile')).action((o: Opts) => runCommand(o));
+  shared(program.command('fix <skill>').description('draft fixes for a shadowed or degraded skill'))
+    .option('--verify', 're-run the affected cases with each fix')
+    .option('--apply', 'write the verified fix into your skills or settings').action(fixCommand);
+  shared(program.command('check').description('is stackcheck.lock.json still current? no model calls')).action((o: Opts) => checkCommand(o));
   return program;
 }
 
@@ -212,4 +235,7 @@ async function main(): Promise<void> {
 }
 
 // realpath: npx runs the bin through a symlink in node_modules/.bin
-if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  // not awaited: tui.js imports this module, and a pending top-level await here would deadlock its import
+  void main();
+}

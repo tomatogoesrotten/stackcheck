@@ -54,8 +54,9 @@ export async function runArm(
 /** Stack arm on every skill, then a solo arm for each owner that lost anything, sharing one budget. */
 export async function runArms(
   exec: Exec, cfg: RunConfig, skills: Skill[], cases: Case[], outDir: string, buildDir: string,
-  rivals: RivalPair[] = [],
+  rivals: RivalPair[] = [], onArm?: (msg: string) => void,
 ): Promise<ArmResults> {
+  onArm?.(`Stack arm: ${cases.length * cfg.runs} runs with all ${skills.length} skills loaded`);
   const full = await runArm(exec, cfg, 'full', path.join(buildDir, 'full'), skills, cases, outDir, cfg.maxCostUsd);
   const out: ArmResults = { stack: full.facts, solo: {}, costUsd: full.costUsd, partial: full.partial, claudeVersion: full.claudeVersion };
   const owners = [...new Set(cases.map((c) => c.owner))];
@@ -64,6 +65,7 @@ export async function runArms(
     const remaining = cfg.maxCostUsd - out.costUsd;
     if (out.partial || remaining < 0.01) { out.partial = true; break; }
     const skill = skills.find((s) => s.name === owner)!;
+    onArm?.(`Solo arm: ${owner} alone, ${cases.filter((c) => c.owner === owner).length * cfg.runs} runs`);
     const arm = await runArm(exec, cfg, `solo-${owner}`, path.join(buildDir, 'solo', owner), [skill],
       cases.filter((c) => c.owner === owner), outDir, remaining);
     out.solo[owner] = arm.facts;
