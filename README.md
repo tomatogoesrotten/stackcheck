@@ -186,6 +186,49 @@ lockfile also records each plugin's version, and `stackcheck check` reports a pl
 
 See [Reading the results](#reading-the-results) for what the numbers mean.
 
+### 4b. What each plugin costs (your whole setup)
+
+```
+stackcheck plugins --skill commit-style --max-cost-usd 5
+stackcheck plugins --plugin superpowers caveman --max-cost-usd 3   # only leave out these two
+```
+
+This runs the chosen skills' cases once with every enabled plugin loaded, then once per plugin with that plugin left
+out. The difference is what the plugin adds to each run (cost, seconds, agent turns) and what it does to the other
+skills (how often they fire, how many of their requirements are met). A real run on this repo's `commit-style` cases,
+one run per case:
+
+```
+PLUGIN             SKILLS  HOOKS                                        COST/RUN  TIME/RUN  TURNS  FIRE   FIDELITY  VERDICT
+(all loaded)                                                            $0.067    38 s      5.0    1.00   0.50
+caveman            22      SessionStart,SubagentStart,UserPromptSubmit  +$0.009   +12 s     +0.0   +0.00  +0.00     inconclusive
+ponytail           6       SessionStart,SubagentStart,UserPromptSubmit  +$0.013   +2 s      +0.0   +0.00  +0.00     inconclusive
+superpowers        15      SessionStart                                 +$0.012   +0 s      +1.3   +0.67  +0.33     inconclusive
+...
+```
+
+Read a plugin row as "with this plugin, each run costs this much more, and the tested skills fire this much more
+often". Verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `helps` | The other skills fire or follow their instructions more often with it loaded |
+| `hurts` | They do better without it: a hook or a rival skill is getting in the way |
+| `overhead` | It adds at least 10% to the cost per run and changes nothing measurable (time drifts too much between arms to judge on) |
+| `neutral` | No measurable effect either way |
+| `own-skills-only` | Only its own skills were tested, so there is nothing to compare |
+| `inconclusive` | Fewer than 6 clean runs in an arm, or a case's grader broke; the cost columns still apply |
+| `not-run`, `cut-short` | The budget ran out (or the arm failed) before or during its arm |
+
+Exit codes: 0 every chosen plugin was judged, 1 a plugin `hurts`, 2 partial or something could not be judged, 3 a
+grader broke or setup failed. A plugin whose own skills are all you tested is left out of the all-plugins arm too, so
+you never pay for runs nothing is compared against.
+
+That example had 3 runs per arm, too few for a verdict, but the columns already say something: caveman and ponytail
+each add about a cent per run, and without superpowers `commit-style` fired in 1 of 3 runs instead of 3 of 3. With
+`--runs 2` on 3 cases you get the 6 runs a verdict needs. The run costs one arm per plugin, so `--dry-run` first. Results go to `.stackcheck/results/<time>/plugins.md`
+and `plugins.json`.
+
 ### 5. Fix a skill that lost
 
 ```

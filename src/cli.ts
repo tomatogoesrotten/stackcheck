@@ -13,6 +13,7 @@ import { runArms, type RunConfig } from './run.js';
 import { codexVersion, execCodex } from './codex.js';
 import { checkVersion, execClaude } from './runner.js';
 import { fileKey } from './build.js';
+import { formatPluginDryRun, formatPluginReport, pluginCost, pluginExitCode } from './plugins.js';
 import { formatScan } from './scan.js';
 import { claudeDir, formatStack, inspect, loadStack, pluginVersions } from './stack.js';
 import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
@@ -41,7 +42,7 @@ export function loadConfig(cwd: string, flags: Flags): Config {
 export interface Opts {
   skills?: string; skill?: string[]; model?: string; judgeModel?: string; runs?: string; maxCostUsd?: string;
   concurrency?: string; allowTools?: string[]; dryRun?: boolean; force?: boolean; casesPerSkill?: string;
-  harness?: string; instructions?: string; stack?: string;
+  harness?: string; instructions?: string; stack?: string; plugin?: string[];
   onArm?: (msg: string) => void; // TUI progress
 }
 
@@ -236,6 +237,28 @@ export async function checkCommand(o: Opts): Promise<void> {
   process.exitCode = reasons.length ? 1 : 0;
 }
 
+/** One arm with every plugin, then one per plugin left out: what each plugin costs and does to the other skills. */
+export async function pluginsCommand(o: Opts): Promise<void> {
+  const { cfg, st, testable } = await setup(o, true);
+  if (cfg.stack !== 'installed') throw new SetupError('`plugins` measures your installed setup. Drop --skills (or skillsDir in the config), or pass --stack installed.');
+  const unknown = (o.plugin ?? []).filter((n) => !st.plugins.some((p) => p.name === n || p.id === n));
+  if (unknown.length) throw new SetupError(`Not an enabled plugin: ${unknown.join(', ')}. \`stackcheck stack\` lists them.`);
+  if (!st.plugins.length) throw new SetupError('No enabled plugins to measure.');
+  const owners = runOwners(o, cfg, testable);
+  const cases = owners.flatMap((s) => loadCases(path.resolve(CASES_ROOT), s.name));
+  const missing = owners.filter((s) => !cases.some((c) => c.owner === s.name)).map((s) => s.name);
+  if (missing.length) throw new SetupError(`No cases for: ${missing.join(', ')}. Run \`stackcheck init --skill ${missing.join(' ')}\` first.`);
+  if (o.dryRun) { console.log(formatPluginDryRun(st, cases, cfg.runs, cfg.concurrency, o.plugin)); return; }
+  const outDir = path.resolve('.stackcheck/results', timestamp());
+  const r = await pluginCost(execClaude, requireBudget(cfg), st, cases, outDir, path.resolve('.stackcheck/build'), o.plugin, o.onArm);
+  const text = formatPluginReport(r);
+  fs.writeFileSync(path.join(outDir, 'plugins.json'), JSON.stringify(r, null, 2) + '\n');
+  fs.writeFileSync(path.join(outDir, 'plugins.md'), `# Plugin cost\n\nSkills tested: ${owners.map((s) => s.name).join(', ')}\n\n\`\`\`\n${text}\n\`\`\`\n`);
+  console.log(text);
+  console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'plugins.md'))}`);
+  process.exitCode = pluginExitCode(r);
+}
+
 async function startTui(): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new SetupError('The interactive menu needs a terminal. See stackcheck --help for the commands.');
   await (await import('./tui.js')).tui();
@@ -265,6 +288,8 @@ export function buildProgram(): Command {
     .option('--verify', 're-run the affected cases with each fix')
     .option('--apply', 'write the verified fix into your skills or settings').action(fixCommand);
   shared(program.command('check').description('is stackcheck.lock.json still current? no model calls')).action((o: Opts) => checkCommand(o));
+  shared(program.command('plugins').description('what each enabled plugin costs and does to your other skills; one arm per plugin left out'))
+    .option('--plugin <name...>', 'only leave out these plugins').action((o: Opts) => pluginsCommand(o));
   return program;
 }
 

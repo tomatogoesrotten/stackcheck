@@ -25,6 +25,11 @@ export function firedGrader(skillName: string, strict = false): string {
   return grader({ type: 'tool_used', tool: 'Skill', input_match: skillCallRe(skillName, strict) });
 }
 
+/** Passes when skill a is loaded before skill b (strict as in firedGrader). */
+export function orderGrader(a: string, b: string, strict = true): string {
+  return grader({ type: 'tool_order', before: { tool: 'Skill', input_match: skillCallRe(a, strict) }, after: { tool: 'Skill', input_match: skillCallRe(b, strict) } });
+}
+
 /** Any skill outside the stack: not `stack:` and not one of the loaded plugins. */
 export function firedOtherGrader(plugins: string[] = []): string {
   const not = plugins.length ? `(?:${['stack', ...plugins].map(escapeRe).join('|')}):` : 'stack:';

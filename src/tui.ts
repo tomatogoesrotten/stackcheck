@@ -4,12 +4,12 @@ import path from 'node:path';
 import * as p from '@clack/prompts';
 import { loadCases } from './cases.js';
 import {
-  CASES_ROOT, LOCK_FILE, checkCommand, fixCommand, initCommand, lastAnalysis, lastRunDir, loadConfig, runCommand,
-  type Opts,
+  CASES_ROOT, LOCK_FILE, checkCommand, fixCommand, initCommand, lastAnalysis, lastRunDir, loadConfig, pluginsCommand,
+  runCommand, type Opts,
 } from './cli.js';
 import { fileKey } from './build.js';
 import { formatScan } from './scan.js';
-import { formatStack, inspect, loadStack } from './stack.js';
+import { formatStack, inspect, loadStack, type StackPlugin } from './stack.js';
 import { SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, ScanResult } from './types.js';
 
@@ -48,20 +48,20 @@ function openFile(file: string): void {
 }
 
 interface Ctx {
-  cfg: Config; sr: ScanResult; where: string; owners: string[]; hasCases: (n: string) => boolean;
+  cfg: Config; sr: ScanResult; where: string; plugins: StackPlugin[]; owners: string[]; hasCases: (n: string) => boolean;
   last: Analysis | null; report: string | null; fixable: Analysis['skills'];
 }
 
 function context(): Ctx {
   const cfg = loadConfig(process.cwd(), {});
-  const { sr, where } = loadStack(cfg);
+  const { sr, where, plugins } = loadStack(cfg);
   const owners = sr.skills.filter((s) => !s.manualOnly).map((s) => s.name);
   if (!owners.length) throw new SetupError('Nothing to test: every skill is manual-only.');
   const withCases = new Set(owners.filter((n) => loadCases(path.resolve(CASES_ROOT), n).length));
   const dir = lastRunDir();
   const last = dir ? lastAnalysis() : null;
   const report = dir && fs.existsSync(path.join(dir, 'report.html')) ? path.join(dir, 'report.html') : null;
-  return { cfg, sr, where, owners, hasCases: (n) => withCases.has(n), last, report, fixable: last?.skills.filter((s) => s.rival) ?? [] };
+  return { cfg, sr, where, plugins, owners, hasCases: (n) => withCases.has(n), last, report, fixable: last?.skills.filter((s) => s.rival) ?? [] };
 }
 
 async function budget(cfg: Config): Promise<number | null> {
@@ -161,6 +161,27 @@ async function fixFlow(c: Ctx): Promise<void> {
   await step('Fix', () => fixCommand(name, o), mode === 'saved' ? undefined : o.verify ? `Drafting and testing fixes for ${name}` : `Drafting fixes for ${name}`);
 }
 
+async function pluginsFlow(c: Ctx): Promise<void> {
+  const ready = c.owners.filter(c.hasCases);
+  const skill = await p.multiselect({
+    message: "Measure with which skills' cases? Each plugin is judged by what it does to these. (space to toggle)",
+    options: ready.map((n) => ({ value: n, label: n })), required: true,
+  });
+  if (cancelled(skill)) return;
+  const plugin = await p.multiselect({
+    message: 'Leave out which plugins, one at a time? Each one is an extra arm of runs.',
+    options: c.plugins.map((x) => ({ value: x.name, label: x.name, hint: [`${x.skills.length} skills`, ...x.hooks].join(', ') })),
+    initialValues: c.plugins.map((x) => x.name), required: true,
+  });
+  if (cancelled(plugin)) return;
+  if (!(await step('Plan', () => pluginsCommand({ skill, plugin, dryRun: true })))) return;
+  const max = await budget(c.cfg);
+  if (max === null) return;
+  const go = await p.confirm({ message: `Start? It stops at $${max.toFixed(2)}.` });
+  if (cancelled(go) || !go) return;
+  await step('Plugin cost', (s) => pluginsCommand({ skill, plugin, maxCostUsd: String(max), onArm: (m) => s?.message(m) }), 'Starting');
+}
+
 function menu(c: Ctx) {
   const missing = c.owners.filter((n) => !c.hasCases(n)).length;
   const suggested = missing === c.owners.length ? (c.cfg.stack === 'folder' ? 'init' : 'stack') : !c.last ? 'run' : c.fixable.length ? 'fix' : 'run';
@@ -180,6 +201,10 @@ function menu(c: Ctx) {
       c.fixable.length
         ? { value: 'fix', label: 'Fix a skill', hint: c.fixable.map((s) => s.name).join(', ') }
         : { value: 'fix', label: 'Fix a skill', hint: c.last ? 'nothing to fix in the last run' : 'no run yet', disabled: true },
+      c.cfg.stack !== 'installed' ? { value: 'plugins', label: 'Measure plugin cost', hint: 'needs the installed stack; this project tests one folder', disabled: true }
+        : !c.plugins.length ? { value: 'plugins', label: 'Measure plugin cost', hint: 'no enabled plugins', disabled: true }
+        : missing === c.owners.length ? { value: 'plugins', label: 'Measure plugin cost', hint: 'write test cases first', disabled: true }
+        : { value: 'plugins', label: 'Measure plugin cost', hint: `${c.plugins.length} plugins, one arm each; uses quota` },
       fs.existsSync(LOCK_FILE)
         ? { value: 'check', label: 'Check lockfile', hint: 'free: did a skill or Claude Code change since the last run?' }
         : { value: 'check', label: 'Check lockfile', hint: 'no lockfile yet', disabled: true },
@@ -207,6 +232,7 @@ export async function tui(): Promise<void> {
       if (choice === 'stack') { const s = inspect(); p.note(formatStack(s.installed, s.sr), 'Your setup', { format: (l) => l }); }
       else if (choice === 'scan') p.note(formatScan(c.sr), 'Scan', { format: (l) => l });
       else if (choice === 'init') await initFlow(c);
+      else if (choice === 'plugins') await pluginsFlow(c);
       else if (choice === 'run') await runFlow(c);
       else if (choice === 'report') openFile(c.report!);
       else if (choice === 'fix') await fixFlow(c);
