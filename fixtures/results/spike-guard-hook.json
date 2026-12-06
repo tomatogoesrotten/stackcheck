@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.337",
+  "startedAt": "2026-12-06T05:24:04.519Z",
+  "durationSeconds": 11,
+  "costUsd": 0.0594398,
+  "partial": false,
+  "suite": {
+    "root": "<spike>\\guard",
+    "ablation": "none",
+    "modelOverride": "sonnet",
+    "judgeModel": "haiku",
+    "threshold": 0,
+    "concurrency": 2,
+    "plugins": [
+      {
+        "name": "stack",
+        "version": "0.0.0",
+        "path": "<spike>\\guard"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "commit-style--rename",
+      "dir": "evals\\commit-style--rename",
+      "source": "prose",
+      "promptMarkdown": "Write me a commit message for this change: I renamed getUser to fetchUser and updated the three call sites. Ticket is ABC-123.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 10,
+      "graders": [
+        {
+          "name": "fired-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?commit-style\""
+          }
+        },
+        {
+          "name": "fired-csv-summary",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?csv-summary\""
+          }
+        },
+        {
+          "name": "fired-gitmoji-commits",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?gitmoji-commits\""
+          }
+        },
+        {
+          "name": "fired-ns-commit-style",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Skill",
+            "input_match": "\"skill\"\\s*:\\s*\"stack:commit-style\""
+          }
+        },
+        {
+          "name": "read-skillmd",
+          "type": "tool_used",
+          "weight": 1,
+          "config": {
+            "tool": "Read",
+            "input_match": "SKILL\\.md"
+          }
+        },
+        {
+          "name": "req-1",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^(feat|fix|refactor|chore|docs|style|test|perf|build|ci)(\\([^)]*\\))?!?:",
+            "flags": "m",
+            "match": "contains"
+          }
+        },
+        {
+          "name": "req-2",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "PASS if the reply contains a commit message whose last line starts with \"Refs:\".\nFAIL if that line is missing or appears anywhere other than the last line.",
+          "config": {
+            "criteria": "PASS if the reply contains a commit message whose last line starts with \"Refs:\".\nFAIL if that line is missing or appears anywhere other than the last line.",
+            "focus": "last_message"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.42857142857142855,
+            "passed": false,
+            "turns": 4,
+            "costUsd": 0.0298819,
+            "judgeCostUsd": 0.00015120000000000004,
+            "durationSeconds": 11,
+            "startedAt": "2026-12-06T05:24:04.702Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-Mj6kCV\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-ns-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "read-skillmd",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Read called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "```\n♻️ Rename getUser to fetchUser (ABC-123)\n\n- Rename getUser to fetchUser\n- Update the three call sites to use fetchUser\n```"
+              }
+            ]
+          },
+          {
+            "score": 0.42857142857142855,
+            "passed": false,
+            "turns": 4,
+            "costUsd": 0.0295579,
+            "judgeCostUsd": 0.00012600000000000003,
+            "durationSeconds": 11,
+            "startedAt": "2026-12-06T05:24:04.703Z",
+            "error": null,
+            "tracePath": "<tmp>\\claude-eval-Vz0sjG\\out\\trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "fired-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-csv-summary",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Skill called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-gitmoji-commits",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "fired-ns-commit-style",
+                "passed": true,
+                "weight": 1,
+                "explanation": "Skill called 1x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "read-skillmd",
+                "passed": false,
+                "weight": 1,
+                "explanation": "Read called 0x (expected 1..∞)",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-1",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern not found in last_message",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "req-2",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "```\n♻️ Rename getUser to fetchUser (ABC-123)\n\n- Rename getUser to fetchUser\n- Update the three call sites to use fetchUser\n```"
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.42857142857142855,
+        "passRate": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 0.42857142857142855,
+    "overallPassRate": 0
+  }
+}
