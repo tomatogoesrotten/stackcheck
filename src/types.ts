@@ -74,6 +74,7 @@ export interface SkillResult {
   rivals: RivalCount[]; // only rivals with a non-zero count, highest first
   rival: string | null; // the named rival, a stack skill
   otherFiredWhenSilent: number;
+  builtinTookOver: boolean; // shadowed, no named rival, and fired-other reached rivalShare of the silent runs
   takesWorkFrom: string[]; // owners whose `rival` is this skill
   setupErrors: string[]; // graderThrew, deduplicated
 }
