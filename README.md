@@ -14,7 +14,7 @@ csv-summary      -     1.00   1.00          healthy
 gitmoji-commits  1.00  1.00   1.00 -> 0.94  healthy
 
 3 skills, 1 shadowed, 45 runs
-Report: .stackcheck/results/2026-12-06T05-49-54Z/report.md
+Report: .stackcheck/results/2026-12-06T05-49-54Z/report.md (and report.html)
 ```
 
 That is a real run on the fixtures in this repo. Alone, `commit-style` fired in 9 of 9 runs and met all of its own
@@ -72,8 +72,30 @@ stackcheck run --max-cost-usd 5
 
 Shared options: `--skills <dir>`, `--skill <name...>`, `--model` (default `sonnet`), `--judge-model` (default `haiku`),
 `--runs <n>` (default 3), `--max-cost-usd <usd>` (required by `run` and `fix --verify`), `--concurrency <n>` (1 to 8),
-`--allow-tools <tools...>` (default `Write Edit`), `--dry-run`. Every option can also live in `stackcheck.config.json`;
-flags win.
+`--allow-tools <tools...>` (default `Write Edit`), `--dry-run`, `--instructions <file>`, `--harness claude|codex`.
+Every option can also live in `stackcheck.config.json`; flags win.
+
+`run` writes `report.md` and a self-contained `report.html` (verdict table, one section per skill, a per-case table)
+to `.stackcheck/results/<time>/`. Open the HTML file in any browser.
+
+### Project instructions
+
+`--instructions CLAUDE.md` (or `"instructions": "CLAUDE.md"` in the config) gives the agent your project instructions
+in both arms, so you see interference with them in place. With Claude Code the text is added to every case's system
+prompt (`append_system_prompt`), worded like Claude Code's own CLAUDE.md context. With Codex it is written to
+`AGENTS.md` in the run's workspace. The lockfile records the file's hash, and `check` flags a change.
+
+### Codex harness
+
+`--harness codex` runs the same cases with OpenAI's Codex CLI instead of `claude plugin eval`. It needs Codex installed
+(`npm install -g @openai/codex`) and logged in (`codex login`). Claude Code is still used to write cases (`init`), draft
+fixes and judge `llm` graders.
+
+Each run gets a fresh temp workspace with the skills in `.agents/skills/`, and `codex exec --json` does the work.
+Stackcheck grades the transcript itself: `regex` and `llm` graders on the final reply, `file_exists` in the workspace,
+and a skill counts as fired when a shell command reads its `SKILL.md` (Codex has no skill event). `--model` passes a
+Codex model such as `gpt-5.5`; a Claude alias leaves Codex on its default model. Codex reports tokens only, so the cost
+is notional, at GPT-5 list prices. The guard-hook fix is Claude Code only.
 
 Exit codes gate CI: `0` all healthy (or lockfile current), `1` a skill is shadowed, degraded or dormant (or lockfile
 stale), `2` partial or inconclusive (budget hit, run errors, too few runs), `3` setup error.
@@ -115,8 +137,13 @@ Installed skills and settings change only with `--apply`.
   for decisions that matter.
 - **Results age.** A verdict holds for one model and one Claude Code version. The lockfile records both, and `check`
   flags a change.
-- **Clean room.** Skills are tested as plugin skills named `stack:<name>`, without your `CLAUDE.md`, MCP servers or
-  settings. Claude Code's built-in skills are present in both arms.
+- **Clean room.** Skills are tested as plugin skills named `stack:<name>`, without MCP servers or settings, and
+  without your `CLAUDE.md` unless you pass `--instructions`. Claude Code's built-in skills are present in both arms.
+- **Codex is less clean.** Codex has no way to switch off user skills (`~/.agents/skills`) or the global `AGENTS.md`,
+  so they load in both arms, next to Codex's system skills. A skill read with a command that does not name its folder
+  (`cd` first, then `cat SKILL.md`) is missed. Not yet run live against a logged-in Codex; on Windows it relies on
+  Codex's unelevated sandbox (`windows.sandbox`). A run whose shell commands were declined counts as an error, and
+  each distinct run error is printed as `codex run error: ...`.
 - **Listing budget.** Claude Code drops descriptions from an over-budget listing, least-used first, and a fresh
   sandbox has no usage history. Treat results for very large stacks as indicative.
 - **Weak generated cases.** A case that does not need the skill makes its owner look dormant. Read the cases.
@@ -134,6 +161,7 @@ See `docs/harness-notes.md` for what was measured about the eval runner, and `do
 npm test        # tsc, then node --test; no model calls
 ```
 
-`src/runner.ts` is the only module that spawns `claude`, and tests replay recorded runner output from `fixtures/results/`.
+`src/runner.ts` is the only module that spawns `claude`, and `src/codex.ts` the only one that spawns `codex`. Tests
+replay recorded runner output from `fixtures/results/` and use a fake `codex`.
 
 MIT licence.

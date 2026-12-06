@@ -1,3 +1,4 @@
+import { codexModel } from './codex.js';
 import { MIN_RUNS } from './types.js';
 import type {
   Analysis, ArmStats, Case, Config, EvalResult, RivalCount, RunFacts, SkillResult, Thresholds, Verdict,
@@ -114,8 +115,10 @@ export function analyze(i: {
   });
   for (const s of skills) s.takesWorkFrom = skills.filter((o) => o.rival === s.name).map((o) => o.name);
   return {
-    schemaVersion: 1, claudeVersion: i.claudeVersion, model: i.cfg.model, judgeModel: i.cfg.judgeModel,
+    schemaVersion: 1, claudeVersion: i.claudeVersion,
+    model: i.cfg.harness === 'codex' ? codexModel(i.cfg.model) ?? 'Codex default' : i.cfg.model, judgeModel: i.cfg.judgeModel,
     runs: i.cfg.runs, partial: i.partial, costUsd: i.costUsd, skills,
+    harness: i.cfg.harness, instructions: i.cfg.instructions ?? null,
   };
 }
 

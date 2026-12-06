@@ -43,19 +43,35 @@ export function guardFiles(pins: Record<string, string>, root: 'plugin' | 'proje
   ];
 }
 
-/** Replace the frontmatter description; the body stays byte-identical. */
-export function setDescription(skillMd: string, description: string): string {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
-  if (!m) return skillMd;
+/** Set one frontmatter key; the body stays byte-identical. Returns null when the file has no frontmatter. */
+function setKey(md: string, key: string, value: (old: unknown) => string): string | null {
+  const m = /^---\r?\n()---/.exec(md) ?? /^---\r?\n([\s\S]*?)\r?\n---/.exec(md); // empty frontmatter first
+  if (!m) return null;
   const doc = parseDocument(m[1]!);
-  doc.set('description', description);
+  doc.set(key, value(doc.get(key)));
   const eol = m[0].includes('\r\n') ? '\r\n' : '\n'; // keep CRLF files CRLF
   const fm = doc.toString({ lineWidth: 0 }).trimEnd().split('\n').join(eol);
-  return `---${eol}${fm}${eol}---` + skillMd.slice(m[0].length);
+  return `---${eol}${fm}${eol}---` + md.slice(m[0].length);
 }
+
+/** Replace the frontmatter description; the body stays byte-identical. */
+export function setDescription(skillMd: string, description: string): string {
+  return setKey(skillMd, 'description', () => description) ?? skillMd;
+}
+
+/** Add project instructions to a case's prompt.md as `append_system_prompt`, after any the case already has. */
+export function withInstructions(promptMd: string, text: string): string {
+  return setKey(promptMd, 'append_system_prompt', (old) => (typeof old === 'string' && old.trim() ? `${old.trim()}\n\n${text}` : text))
+    ?? `---\n${stringify({ append_system_prompt: text }, { lineWidth: 0 })}---\n\n${promptMd}`;
+}
+
+/** The instructions block, worded like Claude Code's own CLAUDE.md context. */
+export const instructionsBlock = (fileName: string, text: string) =>
+  `Contents of ${fileName} (project instructions, checked into the codebase):\n\n${text.trim()}`;
 
 export function buildPlugin(dir: string, skills: Skill[], cases: Case[], opts: {
   descriptions?: Record<string, string>; pins?: Record<string, string>;
+  instructions?: string; // text for append_system_prompt in every case
 } = {}): void {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
@@ -75,6 +91,10 @@ export function buildPlugin(dir: string, skills: Skill[], cases: Case[], opts: {
   for (const c of cases) {
     const dest = join(dir, 'evals', c.evalName);
     cpSync(c.dir, dest, { recursive: true });
+    if (opts.instructions) {
+      const p = join(dest, 'prompt.md');
+      writeFileSync(p, withInstructions(readFileSync(p, 'utf8'), opts.instructions));
+    }
     mkdirSync(join(dest, 'graders'), { recursive: true });
     for (const s of skills) writeFileSync(join(dest, 'graders', `fired-${s.name}.md`), firedGrader(s.name));
     writeFileSync(join(dest, 'graders', 'fired-other.md'), firedOtherGrader());
