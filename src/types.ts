@@ -28,7 +28,7 @@ export const DEFAULT_CONFIG: Config = {
 };
 
 export interface Skill {
-  name: string; // frontmatter name, else dirName
+  name: string; // frontmatter name, else dirName; `<plugin>:<name>` for a plugin skill
   dirName: string;
   dir: string; // absolute
   description: string; // '' when frontmatter did not parse
@@ -37,6 +37,7 @@ export interface Skill {
   parsed: boolean;
   body: string; // SKILL.md after the frontmatter
   hash: string; // "sha256:<hex>"
+  plugin?: string; // plugin name, for a skill that ships in a plugin
 }
 export type FindingKind = 'duplicate-name' | 'long-description' | 'listing-size' | 'manual-only'
   | 'unparsed' | 'invalid-name' | 'shell-injection';
