@@ -43,7 +43,8 @@ export function guardFiles(pins: Record<string, string>, root: 'plugin' | 'proje
   ];
 }
 
-function setDescription(skillMd: string, description: string): string {
+/** Replace the frontmatter description; the body stays byte-identical. */
+export function setDescription(skillMd: string, description: string): string {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
   if (!m) return skillMd;
   const doc = parseDocument(m[1]!);
