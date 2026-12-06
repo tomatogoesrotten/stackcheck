@@ -50,3 +50,12 @@ test('lock records harness and instructions', () => {
   assert.deepEqual(checkLock(l, skills, '2.1.300'), ['instructions removed: CLAUDE.md']);
   assert.deepEqual(checkLock(lock(), skills, '2.1.300', ins), ['instructions added: CLAUDE.md']);
 });
+
+test('lock records plugin versions and untested skills; check reports plugin changes', () => {
+  const l = buildLock(analysis, [...skills, skill('p:x', 'sha256:3')], {}, new Date(), undefined, { 'p@mk': '1.0.0', 'q@mk': '2' });
+  assert.deepEqual(l.plugins, { 'p@mk': '1.0.0', 'q@mk': '2' });
+  assert.equal(l.skills['p:x']!.verdict, 'untested');
+  const now = { 'p@mk': '1.1.0', 'r@mk': '1' };
+  assert.deepEqual(checkLock(l, [...skills, skill('p:x', 'sha256:3')], '2.1.300', undefined, now),
+    ['plugin p@mk 1.0.0 -> 1.1.0', 'plugin added: r@mk', 'plugin removed: q@mk']);
+});

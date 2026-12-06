@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LISTING_BUDGET } from './types.js';
-import { readSkill, readSkills, scanSkills } from './scan.js';
-import type { ScanResult, Skill } from './types.js';
+import { LISTING_BUDGET, SetupError } from './types.js';
+import { readSkill, readSkills, scan, scanSkills } from './scan.js';
+import type { Config, ScanResult, Skill } from './types.js';
 
 /** One installed Claude Code plugin, read from its folder in the plugin cache. */
 export interface StackPlugin {
@@ -101,7 +101,9 @@ export function discover(cwd = process.cwd(), home = claudeDir(), projectSkills 
 
 /** Every skill the agent sees: project, personal, then each enabled plugin's. */
 export function stackSkills(i: Installed): Skill[] {
-  return [...i.project, ...i.personal, ...i.plugins.filter((p) => p.enabled).flatMap((p) => p.skills)];
+  // same name in both: the personal skill wins, as in Claude Code
+  const project = i.project.filter((s) => !i.personal.some((x) => x.name === s.name));
+  return [...project, ...i.personal, ...i.plugins.filter((p) => p.enabled).flatMap((p) => p.skills)];
 }
 
 export function formatStack(i: Installed, sr: ScanResult | null): string {
@@ -140,3 +142,20 @@ export function inspect(cwd = process.cwd(), home = claudeDir(), projectSkills =
   const skills = stackSkills(installed);
   return { installed, sr: skills.length ? scanSkills(skills) : null };
 }
+
+/** What a command tests: every skill the agent sees, and the plugins to load next to the test plugin. */
+export interface Stack { skills: Skill[]; plugins: StackPlugin[]; sr: ScanResult; where: string }
+
+export function loadStack(cfg: Config, cwd = process.cwd()): Stack {
+  if (cfg.stack === 'folder') {
+    const sr = scan(path.resolve(cwd, cfg.skillsDir));
+    return { skills: sr.skills, plugins: [], sr, where: cfg.skillsDir };
+  }
+  const { installed, sr } = inspect(cwd, claudeDir(), cfg.skillsDir);
+  if (!sr) throw new SetupError('No skills found: no enabled plugin has skills, and there are no personal or project skills. See `stackcheck stack`.');
+  const plugins = installed.plugins.filter((p) => p.enabled);
+  const own = installed.personal.length + installed.project.length;
+  return { skills: sr.skills, plugins, sr, where: `your Claude Code setup (${plugins.length} plugins, ${own} personal and project skills)` };
+}
+
+export const pluginVersions = (plugins: StackPlugin[]) => Object.fromEntries(plugins.map((p) => [p.id, p.version]));

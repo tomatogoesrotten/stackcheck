@@ -145,3 +145,13 @@ test('live recorded fixture run: commit-style shadowed by gitmoji-commits, csv-s
   assert.equal(csv!.verdict, 'healthy');
   assert.equal(csv!.solo, null);
 });
+
+test('toFacts maps fired-<plugin>__<skill> back to plugin:skill and keeps run cost, turns, seconds', () => {
+  const r: EvalResult = { schemaVersion: 1, claudeVersion: 'x', costUsd: 0, partial: false, cases: [{ name: 'sp__plan--c', promptMarkdown: '', arms: { with: [
+    { error: null, costUsd: 0.07, turns: 3, durationSeconds: 28, skippedPaidGraders: false, graders: [
+      { name: 'fired-sp__plan', passed: true, explanation: '' }, { name: 'fired-cv__review', passed: true, explanation: '' }] }] } }] };
+  const [f] = toFacts(r, [{ owner: 'sp:plan', name: 'c', evalName: 'sp__plan--c', dir: '' }], ['sp:plan', 'cv:review']);
+  assert.equal(f!.ownerFired, true);
+  assert.deepEqual(f!.rivalsFired, ['cv:review']);
+  assert.deepEqual([f!.costUsd, f!.turns, f!.seconds], [0.07, 3, 28]);
+});

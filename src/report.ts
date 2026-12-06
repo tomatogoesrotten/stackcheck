@@ -1,4 +1,5 @@
-import { EST_RUN_SECONDS, EST_RUN_USD } from './types.js';
+import { fileKey } from './build.js';
+import { EST_RUN_SECONDS, EST_RUN_SECONDS_INSTALLED, EST_RUN_USD, EST_RUN_USD_INSTALLED } from './types.js';
 import type { Analysis, ArmStats, Config, RunFacts, SkillResult } from './types.js';
 
 const r2 = (n: number | null) => (n === null ? '-' : n.toFixed(2));
@@ -61,7 +62,9 @@ function context(a: Analysis): { meta: [string, string][]; limits: string[] } {
     limits: [
       codex
         ? 'Skills are installed in a fresh temp workspace for each run; your Codex user config, user skills and global AGENTS.md may load in both arms.'
-        : 'Skills are tested as plugin skills named `stack:<name>`, with no MCP servers or settings.',
+        : a.stack && a.stack !== 'folder'
+          ? 'Enabled plugins were copied in with their skills and hooks; their MCP servers do not start. Your own skills are named `stack:<name>`; no settings or CLAUDE.md load.'
+          : 'Skills are tested as plugin skills named `stack:<name>`, with no MCP servers or settings.',
       instr
         ? `Project instructions from ${instr} were ${codex ? 'written to AGENTS.md' : 'added to the system prompt'} in both arms.`
         : `No project instructions (${codex ? 'AGENTS.md' : 'CLAUDE.md'}) were given; pass --instructions to add them.`,
@@ -73,12 +76,13 @@ function context(a: Analysis): { meta: [string, string][]; limits: string[] } {
 }
 
 function skillBullets(s: SkillResult, casesRoot: string): string[] {
-  const out = [`Solo: ${arm(s.solo)}`, `Stack: ${arm(s.stack)}`];
+  const own = s.name.includes(':') ? ` (only the ${s.name.split(':')[0]} plugin, its hooks included)` : '';
+  const out = [`Solo${own}: ${arm(s.solo)}`, `Stack: ${arm(s.stack)}`];
   if (s.rivals.length) out.push('Rivals: ' + s.rivals.map((r) =>
     `${r.name} fired in ${r.firedInOwnerRuns} runs, ${r.firedWhenOwnerSilent} while ${s.name} was silent`).join('; '));
   if (s.takesWorkFrom.length) out.push(`Takes work from: ${s.takesWorkFrom.join(', ')}`);
   for (const e of s.setupErrors) out.push(`Setup error: ${e}`);
-  if (s.verdict === 'dormant') out.push(`The generated cases may be weak. Review them in \`${casesRoot}/${s.name}/\`.`);
+  if (s.verdict === 'dormant') out.push(`The generated cases may be weak. Review them in \`${casesRoot}/${fileKey(s.name)}/\`.`);
   return out;
 }
 
@@ -179,14 +183,15 @@ export function formatDryRun(owners: { name: string; cases: string[] }[], cfg: C
   const n = owners.reduce((x, o) => x + o.cases.length, 0);
   const stack = n * cfg.runs;
   const total = stack * 2; // solo arms at most repeat every owner's cases
-  const secs = Math.ceil((total * EST_RUN_SECONDS) / cfg.concurrency);
+  const [usd, sec] = cfg.stack === 'installed' ? [EST_RUN_USD_INSTALLED, EST_RUN_SECONDS_INSTALLED] : [EST_RUN_USD, EST_RUN_SECONDS];
+  const secs = Math.ceil((total * sec) / cfg.concurrency);
   return [
     ...owners.map((o) => `${o.name}: ${o.cases.length} cases (${o.cases.join(', ')})`),
     '',
     `Stack runs: ${stack} (${n} cases x ${cfg.runs} runs)`,
     `Solo runs: up to ${stack} (${n} cases x ${cfg.runs} runs)`,
-    `Estimated notional cost: up to $${(total * EST_RUN_USD).toFixed(2)} (${total} runs x $${EST_RUN_USD.toFixed(2)})`,
-    `Estimated time: about ${Math.ceil(secs / 60)} min (${total} runs x ${EST_RUN_SECONDS} s / ${cfg.concurrency})`,
+    `Estimated notional cost: up to $${(total * usd).toFixed(2)} (${total} runs x $${usd.toFixed(2)})`,
+    `Estimated time: about ${Math.ceil(secs / 60)} min (${total} runs x ${sec} s / ${cfg.concurrency})`,
   ].join('\n');
 }
 

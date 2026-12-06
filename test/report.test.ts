@@ -75,11 +75,13 @@ test('codex harness and instructions wording', () => {
 
 test('formatDryRun', () => {
   const owners = ['a', 'b', 'c'].map((name) => ({ name, cases: ['x', 'y', 'z'] }));
-  const t = formatDryRun(owners, { ...DEFAULT_CONFIG, runs: 3, concurrency: 4 });
+  const t = formatDryRun(owners, { ...DEFAULT_CONFIG, stack: 'folder', runs: 3, concurrency: 4 });
   assert.ok(t.includes('Stack runs: 27'));
   assert.ok(t.includes('Solo runs: up to 27'));
   assert.ok(t.includes('$2.16'));
   assert.ok(t.includes('about 3 min')); // 54 * 9 / 4 = 121.5 s
+  const real = formatDryRun(owners, { ...DEFAULT_CONFIG, runs: 3, concurrency: 4 });
+  assert.ok(real.includes('$3.78') && real.includes('about 7 min'), 'a whole setup costs more per run'); // 54 * 28 / 4 = 378 s
 });
 
 test('formatBeforeAfter', () => {

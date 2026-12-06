@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Document, parse, stringify } from 'yaml';
+import { fileKey } from './build.js';
 import { generate } from './runner.js';
 import { SetupError, VERSION } from './types.js';
 import type { Case, CaseMeta, Config, Exec, GraderType, Skill } from './types.js';
@@ -22,7 +23,7 @@ function subdirs(dir: string): string[] {
 }
 
 export function loadCases(casesRoot: string, owner: string): Case[] {
-  const ownerDir = path.resolve(casesRoot, owner);
+  const ownerDir = path.resolve(casesRoot, fileKey(owner));
   if (!fs.existsSync(ownerDir)) return [];
   return subdirs(ownerDir).map((name) => {
     const dir = path.join(ownerDir, name);
@@ -36,12 +37,12 @@ export function loadCases(casesRoot: string, owner: string): Case[] {
       if (g.startsWith('fired-')) throw new SetupError(`${dir}: grader ${g} is reserved, fired-* graders are generated`);
       frontmatter(path.join(gdir, g));
     }
-    return { owner, name, evalName: `${owner}--${name}`, dir };
+    return { owner, name, evalName: `${fileKey(owner)}--${name}`, dir };
   });
 }
 
 export function readMeta(casesRoot: string, owner: string): CaseMeta | null {
-  const file = path.join(casesRoot, owner, 'meta.json');
+  const file = path.join(casesRoot, fileKey(owner), 'meta.json');
   if (!fs.existsSync(file)) return null;
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8')) as CaseMeta;
@@ -71,6 +72,9 @@ export const CASE_SCHEMA = {
   },
 };
 
+/** The name a user could type: `brainstorming` for `superpowers:brainstorming`. */
+const bareName = (name: string) => name.slice(name.indexOf(':') + 1);
+
 export function casePrompt(skill: Skill, skillMd: string, n: number, previousErrors: string[]): string {
   const lines = [
     'You write test cases for one agent skill. Reply only through the JSON schema.',
@@ -79,7 +83,7 @@ export function casePrompt(skill: Skill, skillMd: string, n: number, previousErr
     skillMd,
     '</SKILL.md>',
     '',
-    `"cases": exactly ${n} user requests. Each reads like something a user would type, is self-contained (the run starts in an empty workspace, so paste any data inline), never contains the text "${skill.name}", and asks for the answer in the reply or in a named file. "slug" is 1 to 4 lower-case words joined by hyphens, unique.`,
+    `"cases": exactly ${n} user requests. Each reads like something a user would type, is self-contained (the run starts in an empty workspace, so paste any data inline), never contains the text "${bareName(skill.name)}", and asks for the answer in the reply or in a named file. "slug" is 1 to 4 lower-case words joined by hyphens, unique.`,
     '',
     '"requirements": 3 to 5 instructions copied word for word from the skill. Pick ones that are checkable in the output, that hold for every case, and that a different skill doing the same job would not follow by accident.',
     '',
@@ -104,7 +108,7 @@ export function validateGenerated(g: GeneratedCases, skillMd: string, skillName:
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.slug)) errs.push(`bad slug "${c.slug}"`);
     if (seen.has(c.slug)) errs.push(`duplicate slug "${c.slug}"`);
     seen.add(c.slug);
-    if (c.prompt.toLowerCase().includes(skillName.toLowerCase())) errs.push(`case "${c.slug}" prompt contains the skill name`);
+    if (c.prompt.toLowerCase().includes(bareName(skillName).toLowerCase())) errs.push(`case "${c.slug}" prompt contains the skill name`);
   }
   if (g.requirements.length < 3 || g.requirements.length > 5) errs.push(`expected 3 to 5 requirements, got ${g.requirements.length}`);
   const md = collapse(skillMd);
@@ -161,7 +165,7 @@ const hasCases = (ownerDir: string) =>
 /** One generator call per attempt, up to 3, feeding validation errors back. Skips owners that have cases unless force. */
 export async function initSkill(exec: Exec, skill: Skill, cfg: Config, casesRoot: string, force: boolean):
   Promise<{ status: 'written' | 'skipped'; costUsd: number }> {
-  const ownerDir = path.join(casesRoot, skill.name);
+  const ownerDir = path.join(casesRoot, fileKey(skill.name));
   const meta = readMeta(casesRoot, skill.name);
   if (meta && meta.skillHash !== skill.hash) console.warn(`warning: ${skill.name} changed since its cases were generated (meta.json skillHash differs)`);
   if (hasCases(ownerDir) && !force) return { status: 'skipped', costUsd: 0 };

@@ -24,7 +24,8 @@ function listFiles(dir: string, rel = ''): string[] {
   const out: string[] = [];
   for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) out.push(...listFiles(dir, r));
+    // a symlinked or junction subfolder is a folder too
+    if (e.isDirectory() || (e.isSymbolicLink() && fs.statSync(path.join(dir, r)).isDirectory())) out.push(...listFiles(dir, r));
     else out.push(r);
   }
   return out;

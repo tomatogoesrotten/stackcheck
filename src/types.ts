@@ -5,6 +5,9 @@ export const MAX_DESCRIPTION = 1536; // description + when_to_use, Claude Code's
 export const LISTING_BUDGET = 8000; // chars; ponytail: 1% of a 200k-token window, make it model-aware if 1M windows matter
 export const EST_RUN_USD = 0.04; // measured in milestone 0 (docs/harness-notes.md)
 export const EST_RUN_SECONDS = 9;
+/** One run with a whole installed setup loaded (8 plugins, 4 with session hooks), measured in the v2 spike. */
+export const EST_RUN_USD_INSTALLED = 0.07;
+export const EST_RUN_SECONDS_INSTALLED = 28;
 
 /** Setup problems: Claude Code missing or too old, no skills, cases that fail to load. The CLI exits 3. */
 export class SetupError extends Error {}
@@ -14,16 +17,19 @@ export interface ExecResult { code: number; stdout: string; stderr: string }
 export type Exec = (args: string[], stdin?: string) => Promise<ExecResult>;
 
 export type Harness = 'claude' | 'codex';
+/** folder: one skills folder (skillsDir). installed: what Claude Code loads here, plugins and their hooks included. */
+export type StackMode = 'folder' | 'installed';
 export interface Thresholds { dormantSolo: number; triggerDrop: number; fidelityDrop: number; rivalShare: number }
 export interface Config {
   skillsDir: string; model: string; judgeModel: string; runs: number; casesPerSkill: number;
   allowTools: string[]; maxCostUsd?: number; concurrency: number; thresholds: Thresholds;
   harness: Harness; // agent that runs the cases
   instructions?: string; // project instructions file (e.g. CLAUDE.md) given to the agent in both arms
+  stack: StackMode; // default installed, or folder when skillsDir is set
 }
 export const DEFAULT_CONFIG: Config = {
   skillsDir: '.claude/skills', model: 'sonnet', judgeModel: 'haiku', runs: 3, casesPerSkill: 3,
-  allowTools: ['Write', 'Edit'], concurrency: 4, harness: 'claude',
+  allowTools: ['Write', 'Edit'], concurrency: 4, harness: 'claude', stack: 'installed',
   thresholds: { dormantSolo: 0.5, triggerDrop: 0.3, fidelityDrop: 0.15, rivalShare: 0.5 },
 };
 
@@ -52,7 +58,10 @@ export interface CaseMeta { skill: string; skillHash: string; generatedBy: strin
 
 /** Subset of `claude plugin eval --json` output (schemaVersion 1) that stackcheck reads. */
 export interface GraderResult { name: string; passed: boolean; explanation: string; evidence?: string }
-export interface EvalRun { error: string | null; costUsd: number; skippedPaidGraders: boolean; graders: GraderResult[] }
+export interface EvalRun {
+  error: string | null; costUsd: number; skippedPaidGraders: boolean; graders: GraderResult[];
+  turns?: number; durationSeconds?: number;
+}
 export interface EvalResult {
   schemaVersion: 1; claudeVersion: string; costUsd: number; partial: boolean;
   cases: { name: string; promptMarkdown: string; arms: { with: EvalRun[] } }[];
@@ -67,6 +76,7 @@ export interface RunFacts {
   reqPassed: number; reqTotal: number; // graders that threw are in neither
   graderThrew: string[]; // "<grader>: <explanation>"
   reply?: string; // first grader `evidence`, for report.md
+  costUsd?: number; turns?: number; seconds?: number; // per run, when the runner reports them
 }
 export interface ArmStats { runs: number; errors: number; triggerRate: number; fidelity: number | null }
 export type Verdict = 'inconclusive' | 'dormant' | 'shadowed' | 'degraded' | 'healthy';
@@ -87,13 +97,16 @@ export interface Analysis {
   runs: number; partial: boolean; costUsd: number; skills: SkillResult[];
   harness?: Harness; // absent = claude; claudeVersion then holds the agent's version
   instructions?: string | null; // instructions file used in both arms
+  stack?: StackMode; // absent = folder
 }
 export interface Lockfile {
   schemaVersion: 1; testedAt: string; stackcheckVersion: string; claudeVersion: string;
   model: string; runs: number;
   harness?: 'codex'; // absent = claude
   instructions?: { path: string; hash: string };
-  skills: Record<string, { hash: string; source?: string; verdict: Verdict | 'manual-only'; rival?: string }>;
+  stack?: StackMode; // absent: a folder
+  plugins?: Record<string, string>; // plugin id -> version, when plugins were loaded
+  skills: Record<string, { hash: string; source?: string; verdict: Verdict | 'manual-only' | 'untested'; rival?: string }>;
 }
 export interface FixDraft {
   owner: string; rival: string;
