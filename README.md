@@ -97,6 +97,22 @@ output, CI), `stackcheck` with no command prints the help instead.
 The commands below assume your skills are in `.claude/skills/<name>/SKILL.md`. If they are somewhere else, add
 `--skills <dir>` to every command, or set `skillsDir` once in [stackcheck.config.json](#configuration).
 
+### 0. See your whole setup (free)
+
+```
+stackcheck stack
+```
+
+This reads what Claude Code loads for the current project, without calling a model:
+
+- every installed plugin, whether it is on (user settings, then `.claude/settings.json`, then
+  `.claude/settings.local.json`), and its skills, commands, agents and hook events
+- your personal skills (`~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills`) and the project's `.claude/skills`
+- the plugins whose hooks add instructions at session start or on every prompt. Those instructions reach every skill,
+  so they are the usual cause of a skill being ignored or followed only halfway.
+- the size of the combined skill listing. Over the budget, Claude Code shortens descriptions and skills get missed.
+- the plugin skills whose descriptions overlap most
+
 ### 1. Scan (free)
 
 ```

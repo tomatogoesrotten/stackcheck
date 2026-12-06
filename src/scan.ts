@@ -49,26 +49,36 @@ export function jaccard(a: string, b: string): number {
   return union === 0 ? 0 : inter / union;
 }
 
+/** One skill folder. Plugin skills are named `<plugin>:<name>`, the way Claude Code lists them. */
+export function readSkill(dir: string, plugin?: string): Skill {
+  const { data, body, parsed } = parseSkillMd(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'));
+  const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  const dirName = path.basename(dir);
+  const bare = str(data.name) || dirName;
+  return {
+    name: plugin ? `${plugin}:${bare}` : bare, dirName, dir,
+    description: str(data.description), whenToUse: str(data.when_to_use),
+    manualOnly: data['disable-model-invocation'] === true, parsed, body, hash: hashSkill(dir),
+    ...(plugin && { plugin }),
+  };
+}
+
+/** Every `<root>/<dir>/SKILL.md`, sorted by folder name; [] when there are none. */
+export function readSkills(root: string, plugin?: string): Skill[] {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter(e => fs.existsSync(path.join(root, e.name, 'SKILL.md'))) // a junction or symlink counts too
+    .map(e => e.name).sort().map(d => readSkill(path.join(root, d), plugin));
+}
+
 export function scan(skillsDir: string): ScanResult {
   const root = path.resolve(skillsDir);
-  const dirs = fs.existsSync(root)
-    ? fs.readdirSync(root, { withFileTypes: true })
-        .filter(e => e.isDirectory() && fs.existsSync(path.join(root, e.name, 'SKILL.md')))
-        .map(e => e.name).sort()
-    : [];
-  if (dirs.length === 0) throw new SetupError(`No skills found: no <dir>/*/SKILL.md under ${root}`);
+  const skills = readSkills(root);
+  if (skills.length === 0) throw new SetupError(`No skills found: no <dir>/*/SKILL.md under ${root}`);
+  return scanSkills(skills);
+}
 
-  const skills: Skill[] = dirs.map(dirName => {
-    const dir = path.join(root, dirName);
-    const { data, body, parsed } = parseSkillMd(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'));
-    const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-    return {
-      name: str(data.name) || dirName, dirName, dir,
-      description: str(data.description), whenToUse: str(data.when_to_use),
-      manualOnly: data['disable-model-invocation'] === true, parsed, body, hash: hashSkill(dir),
-    };
-  });
-
+export function scanSkills(skills: Skill[]): ScanResult {
   const findings: ScanFinding[] = [];
   const add = (kind: ScanFinding['kind'], names: string[], message: string) => findings.push({ kind, skills: names, message });
 
@@ -81,7 +91,8 @@ export function scan(skillsDir: string): ScanResult {
     if (len > MAX_DESCRIPTION) add('long-description', [s.name], `${s.name}: description + when_to_use is ${len} chars (over ${MAX_DESCRIPTION}, the listing cuts it)`);
     if (s.manualOnly) add('manual-only', [s.name], `${s.name}: disable-model-invocation is true; not tested`);
     if (!s.parsed) add('unparsed', [s.name], `${s.name}: frontmatter missing or not valid YAML`);
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(s.name)) add('invalid-name', [s.name], `${s.name}: name must match ^[a-z0-9][a-z0-9-]*$`);
+    // plugin skills are named by their author; only folder skills can be renamed
+    if (!s.plugin && !/^[a-z0-9][a-z0-9-]*$/.test(s.name)) add('invalid-name', [s.name], `${s.name}: name must match ^[a-z0-9][a-z0-9-]*$`);
     if (s.name === 'other') add('invalid-name', [s.name], 'other: reserved, the fired-other grader tracks built-in skills');
     if (/!`[^`]+`/.test(s.body)) add('shell-injection', [s.name], `${s.name}: body has !\`command\` shell injection`);
   }
@@ -102,6 +113,8 @@ export function scan(skillsDir: string): ScanResult {
   return { skills, findings, rivals, listingChars };
 }
 
+const MAX_RIVALS = 15;
+
 export function formatScan(r: ScanResult): string {
   const lines = [`Skills (${r.skills.length}):`];
   for (const s of r.skills) lines.push(`  ${s.name}${s.manualOnly ? '  [manual-only]' : ''}`);
@@ -109,6 +122,7 @@ export function formatScan(r: ScanResult): string {
   for (const f of r.findings) lines.push(`  ${f.kind}: ${f.message}`);
   lines.push('', 'Likely rivals (description overlap):');
   if (r.rivals.length === 0) lines.push('  none');
-  for (const p of r.rivals) lines.push(`  ${p.a} / ${p.b}  ${p.score.toFixed(2)}`);
+  for (const p of r.rivals.slice(0, MAX_RIVALS)) lines.push(`  ${p.a} / ${p.b}  ${p.score.toFixed(2)}`);
+  if (r.rivals.length > MAX_RIVALS) lines.push(`  ... and ${r.rivals.length - MAX_RIVALS} weaker pairs`);
   return lines.join('\n');
 }

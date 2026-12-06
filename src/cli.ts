@@ -13,6 +13,7 @@ import { runArms, type RunConfig } from './run.js';
 import { codexVersion, execCodex } from './codex.js';
 import { checkVersion, execClaude } from './runner.js';
 import { formatScan, scan } from './scan.js';
+import { formatStack, inspect } from './stack.js';
 import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, Lockfile } from './types.js';
 
@@ -219,6 +220,8 @@ export function buildProgram(): Command {
   shared(program.command('scan').description('static checks and likely rivals; no model calls')).action((o: Opts) => {
     console.log(formatScan(scan(path.resolve(loadConfig(process.cwd(), flagsOf(o)).skillsDir))));
   });
+  program.command('stack').description('your real Claude Code setup: plugins, hooks, personal and project skills; no model calls')
+    .action(() => { const { installed, sr } = inspect(); console.log(formatStack(installed, sr)); });
   shared(program.command('init').description('write test cases for skills that have none; one model call per skill'))
     .option('--force', 'regenerate cases that already exist')
     .option('--cases-per-skill <n>', 'cases per skill (default 3)').action((o: Opts) => initCommand(o));

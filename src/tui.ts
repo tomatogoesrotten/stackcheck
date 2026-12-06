@@ -8,6 +8,7 @@ import {
   type Opts,
 } from './cli.js';
 import { formatScan, scan } from './scan.js';
+import { formatStack, inspect } from './stack.js';
 import { SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, ScanResult } from './types.js';
 
@@ -165,6 +166,7 @@ function menu(c: Ctx) {
     message: 'What do you want to do?',
     initialValue: suggested,
     options: [
+      { value: 'stack', label: 'Show my Claude Code setup', hint: 'free: plugins, hooks and skills that load here' },
       { value: 'scan', label: 'Scan skills', hint: 'free: static checks and likely rivals' },
       { value: 'init', label: 'Write test cases', hint: missing ? `${missing} skill(s) without cases, one model call each` : 'every skill has cases' },
       missing === c.owners.length
@@ -200,7 +202,8 @@ export async function tui(): Promise<void> {
     const choice = await menu(c);
     if (cancelled(choice) || choice === 'quit') break;
     try {
-      if (choice === 'scan') p.note(formatScan(c.sr), 'Scan', { format: (l) => l });
+      if (choice === 'stack') { const s = inspect(); p.note(formatStack(s.installed, s.sr), 'Your setup', { format: (l) => l }); }
+      else if (choice === 'scan') p.note(formatScan(c.sr), 'Scan', { format: (l) => l });
       else if (choice === 'init') await initFlow(c);
       else if (choice === 'run') await runFlow(c);
       else if (choice === 'report') openFile(c.report!);
