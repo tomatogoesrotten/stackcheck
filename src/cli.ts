@@ -13,7 +13,7 @@ import { runArms, type RunConfig } from './run.js';
 import { codexVersion, execCodex } from './codex.js';
 import { checkVersion, execClaude } from './runner.js';
 import { fileKey } from './build.js';
-import { formatPluginDryRun, formatPluginReport, pluginCost } from './plugins.js';
+import { formatPluginDryRun, formatPluginReport, pluginCost, pluginExitCode } from './plugins.js';
 import { formatScan } from './scan.js';
 import { claudeDir, formatStack, inspect, loadStack, pluginVersions } from './stack.js';
 import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
@@ -256,7 +256,7 @@ export async function pluginsCommand(o: Opts): Promise<void> {
   fs.writeFileSync(path.join(outDir, 'plugins.md'), `# Plugin cost\n\nSkills tested: ${owners.map((s) => s.name).join(', ')}\n\n\`\`\`\n${text}\n\`\`\`\n`);
   console.log(text);
   console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'plugins.md'))}`);
-  process.exitCode = r.effects.some((e) => e.verdict === 'hurts') ? 1 : r.partial ? 2 : 0;
+  process.exitCode = pluginExitCode(r);
 }
 
 async function startTui(): Promise<void> {

@@ -214,10 +214,15 @@ often". Verdicts:
 |---|---|
 | `helps` | The other skills fire or follow their instructions more often with it loaded |
 | `hurts` | They do better without it: a hook or a rival skill is getting in the way |
-| `overhead` | It adds at least 10% to the cost or time per run and changes nothing measurable |
+| `overhead` | It adds at least 10% to the cost per run and changes nothing measurable (time drifts too much between arms to judge on) |
 | `neutral` | No measurable effect either way |
 | `own-skills-only` | Only its own skills were tested, so there is nothing to compare |
-| `inconclusive` | Fewer than 6 clean runs in an arm; the cost columns still apply |
+| `inconclusive` | Fewer than 6 clean runs in an arm, or a case's grader broke; the cost columns still apply |
+| `not-run`, `cut-short` | The budget ran out (or the arm failed) before or during its arm |
+
+Exit codes: 0 every chosen plugin was judged, 1 a plugin `hurts`, 2 partial or something could not be judged, 3 a
+grader broke or setup failed. A plugin whose own skills are all you tested is left out of the all-plugins arm too, so
+you never pay for runs nothing is compared against.
 
 That example had 3 runs per arm, too few for a verdict, but the columns already say something: caveman and ponytail
 each add about a cent per run, and without superpowers `commit-style` fired in 1 of 3 runs instead of 3 of 3. With
