@@ -1,10 +1,7 @@
 # stackcheck
 
-Integration tests for agent skill stacks. Stackcheck finds the skills in a Claude Code skills folder that silently lose
+Integration tests for Claude Code skill stacks. Stackcheck finds the skills in your skills folder that silently lose
 their work to a neighbour, drafts a fix, and shows whether the fix works.
-
-It runs the real agent headless through `claude plugin eval`: once with every skill loaded (the stack arm) and once with
-each affected skill on its own (the solo arm). It then reports the difference per skill.
 
 ```
 $ stackcheck run --max-cost-usd 3
@@ -18,132 +15,368 @@ Report: .stackcheck/results/2026-12-06T05-49-54Z/report.md (and report.html)
 ```
 
 That is a real run on the fixtures in this repo. Alone, `commit-style` fired in 9 of 9 runs and met all of its own
-requirements. With `gitmoji-commits` installed next to it, it fired in 5 of 9 runs, and only a third of its
-requirements were met. The task still "passed" every time: the agent wrote a commit message, just in the other skill's format.
+requirements. With `gitmoji-commits` installed next to it, it fired in only 5 of 9 runs, and only a third of its
+requirements were met. The task still "passed" every time: the agent wrote a commit message, just in the other skill's
+format. Nothing in a normal session tells you this is happening.
+
+**Contents:** [How it works](#how-it-works) · [Install](#install) · [Interactive mode](#interactive-mode) ·
+[Walkthrough](#walkthrough-test-your-own-skills) · [Reading the results](#reading-the-results) ·
+[Test cases](#test-cases) · [Configuration](#configuration) · [Files](#files-stackcheck-writes) ·
+[Troubleshooting](#troubleshooting) · [Limits](#limits)
+
+## How it works
+
+1. Each skill gets a few **test cases**: a realistic user request that should make that skill fire, plus **graders**
+   that check the reply against requirements quoted from the skill's own `SKILL.md`.
+2. **Stack arm.** Stackcheck runs every case with all your skills loaded, through Claude Code's headless eval runner
+   (`claude plugin eval`). This is what your users get.
+3. **Solo arm.** For each skill that did not score perfectly, it runs that skill's cases again with only that skill
+   loaded. This is what the skill can do on its own.
+4. It compares the two arms per skill and gives each a **verdict**: `healthy`, `shadowed`, `degraded`, `dormant` or
+   `inconclusive`, plus the **rival** skill that took its work.
+5. For a skill that lost, `fix` drafts a fix (a rewritten description, or a hook that blocks the rival), re-runs the
+   cases to prove it works, and can apply it.
 
 ## Install
 
-Needs Node 20 or later and Claude Code 2.1.269 or later (for `claude plugin eval`), logged in.
+You need:
+
+- **Node.js 20 or later.** Check with `node --version`.
+- **Claude Code 2.1.269 or later, logged in.** Check with `claude --version`; upgrade with `claude update`. Stackcheck
+  uses your normal Claude Code login, so runs count against your plan's usage (or your API bill if you use a key).
+
+Then pick one:
 
 ```
-npx github:tomatogoesrotten/stackcheck scan
+# Run straight from GitHub, nothing to install
+npx github:tomatogoesrotten/stackcheck --help
+
+# Or clone it and put a `stackcheck` command on your PATH
+git clone https://github.com/tomatogoesrotten/stackcheck
+cd stackcheck
+npm install        # installs dependencies and builds dist/
+npm link           # makes `stackcheck` available in every folder
 ```
 
-Or from a clone:
+Without `npm link`, run it as `node /path/to/stackcheck/dist/src/cli.js` instead of `stackcheck`.
+
+Always run stackcheck from your **project root**, the folder that contains `.claude/skills/`. Everything it writes
+goes into that folder.
+
+## Interactive mode
+
+Run `stackcheck` with no command in a terminal and you get a menu:
 
 ```
-git clone https://github.com/tomatogoesrotten/stackcheck && cd stackcheck
-npm install          # also builds dist/
-node dist/src/cli.js --help
+┌  stackcheck 0.1.0
+│
+●  3 skills in fixtures/skills, model sonnet. Last run: commit-style shadowed
+│
+◆  What do you want to do?
+│  ○ Scan skills
+│  ○ Write test cases
+│  ○ Run tests
+│  ○ Open last report
+│  ● Fix a skill (commit-style)
+│  ○ Check lockfile
+│  ○ Quit
+└
 ```
 
-Agent runs use your normal Claude Code login. They count against your plan usage, or your API bill. Costs shown are
-the runner's notional figures; on a subscription they are a measure of quota used.
+Use the arrow keys to move, Enter to choose, Space to tick items in a list, and Esc to go back. The menu starts on the
+step it thinks you need next. Before anything that calls a model it shows the plan and the cost estimate, asks for a
+spend limit, and asks you to confirm. While a run is going it shows which arm is running and the elapsed time. When the
+run finishes it shows the results table and offers to open the HTML report in your browser.
 
-## Quick start on the fixtures
+Every menu item is also a plain command (below), which is what you use in scripts and CI. Without a terminal (piped
+output, CI), `stackcheck` with no command prints the help instead.
 
-The repo is set up to test its own fixtures (`stackcheck.config.json` points `skillsDir` at `fixtures/skills`):
+## Walkthrough: test your own skills
 
-```
-node dist/src/cli.js scan                               # free: names, listing size, likely rivals
-node dist/src/cli.js run --dry-run                      # free: planned cases, run count, cost estimate
-node dist/src/cli.js run --max-cost-usd 3               # about 90 s and $1.30 on Sonnet
-node dist/src/cli.js fix commit-style --verify --max-cost-usd 3
-node dist/src/cli.js check                              # exit 1 once a skill or Claude Code changes
-```
+The commands below assume your skills are in `.claude/skills/<name>/SKILL.md`. If they are somewhere else, add
+`--skills <dir>` to every command, or set `skillsDir` once in [stackcheck.config.json](#configuration).
 
-On your own project, skills default to `.claude/skills`:
+### 1. Scan (free)
 
 ```
 stackcheck scan
-stackcheck init                     # one generator call per skill, writes stackcheck/cases/<skill>/
+```
+
+This reads every `SKILL.md` without calling a model. It lists your skills and prints:
+
+- **Findings**: names that clash or are invalid, `SKILL.md` files that do not parse, descriptions too long for Claude
+  Code's skill listing, manual-only skills (`disable-model-invocation: true`, not tested), skills whose body runs a
+  shell command when loaded, and the total listing size against Claude Code's budget.
+- **Likely rivals**: pairs of skills whose descriptions overlap. These are the pairs most likely to steal from each
+  other. The score is a word-overlap measure from 0 to 1; it is a hint, not a verdict.
+
+Fix any name clash before going on; `init` and `run` refuse to start while one exists.
+
+### 2. Write test cases (one model call per skill)
+
+```
+stackcheck init --dry-run    # which skills would get cases
+stackcheck init
+```
+
+For each skill without cases, Claude reads its `SKILL.md` and writes 3 test cases to `stackcheck/cases/<skill>/`.
+Skills marked `disable-model-invocation: true` are skipped, because the model can never fire them on its own.
+
+**Read the cases before you trust a verdict.** A case whose request does not really need the skill makes that skill
+look `dormant`. Edit the prompts and graders by hand as much as you like; see [Test cases](#test-cases) for the
+format. `init` never overwrites existing cases unless you pass `--force`. Use `--cases-per-skill <n>` for more or fewer.
+
+### 3. Check the plan (free)
+
+```
+stackcheck run --dry-run
+```
+
+This prints the cases per skill, the number of runs in each arm, and an upper estimate of the cost and time. The
+estimate assumes every skill needs a solo arm; most runs cost less.
+
+### 4. Run the tests
+
+```
 stackcheck run --max-cost-usd 5
 ```
 
-## Commands
+`--max-cost-usd` is required. It is a hard limit: once the runs reach it, stackcheck stops, reports what it has, and
+marks the result as partial. On a subscription plan the dollar figure is notional and measures quota used. A run of
+3 skills takes about 90 seconds and about $1.30 on Sonnet.
 
-| Command | What it does | Model calls |
+When it finishes, stackcheck prints the results table and writes:
+
+- `.stackcheck/results/<time>/report.html`: open this in a browser. It has the verdict table, one section per skill
+  with a sample reply, and a table of every case.
+- `.stackcheck/results/<time>/report.md`: the same report as Markdown.
+- `stackcheck.lock.json`: the verdicts, plus a hash of each skill and the Claude Code version they were measured on.
+
+To test only some skills, add `--skill <name> <name>`. The other skills are still loaded in the stack arm, so you
+still see interference from them. A partial run like this does not update the lockfile.
+
+See [Reading the results](#reading-the-results) for what the numbers mean.
+
+### 5. Fix a skill that lost
+
+```
+stackcheck fix commit-style                  # draft fixes only (one model call)
+stackcheck fix commit-style --verify --max-cost-usd 3
+stackcheck fix commit-style --apply          # apply the fix that verified
+```
+
+`fix` works on a skill that the last run marked `shadowed` or `degraded` with a named rival. It drafts two fixes into
+`.stackcheck/fixes/<skill>/`:
+
+1. **Description rewrite.** New `description` text for both the skill and its rival, so each says clearly when to use
+   it and when not to. `--verify` re-runs both skills' cases with the patched copies. It passes only if the skill
+   becomes `healthy` **and** the rival keeps its own trigger rate.
+2. **Guard hook.** A `PreToolUse` hook that blocks the rival skill and points the model to the right one instead.
+   `--verify` re-runs the skill's cases with the hook installed. This makes the rival manual-only, so it is the
+   stronger option.
+
+`--verify` tries them in that order and stops at the first one that works. It prints a before-and-after table.
+Everything happens on copies in `.stackcheck/build/`.
+
+Your installed skills and settings change **only** with `--apply`. It writes the verified fix: the new descriptions
+into the two `SKILL.md` files, or the hook into `.claude/settings.json` and `.claude/hooks/`. `fix --verify --apply`
+does both steps at once. It applies nothing if no fix verified. A third option, removing the rival skill, is listed
+but not tested.
+
+After applying a fix, run `stackcheck run` again to confirm and to refresh the lockfile.
+
+### 6. Keep the results honest (free)
+
+```
+stackcheck check
+```
+
+Commit `stackcheck.lock.json` and your `stackcheck/cases/` folder. `check` compares the lockfile with the skills on
+disk and the installed Claude Code. It exits `1` and lists the reasons when a skill was added, removed or edited,
+Claude Code was upgraded, or the instructions file changed. Any of those can change the verdicts, so re-run
+`stackcheck run` when that happens.
+
+`check` makes no model calls, so it is cheap to run in CI. It still needs Claude Code installed, to read its version.
+
+## Reading the results
+
+| Column | Meaning |
+|---|---|
+| `SOLO` | Trigger rate in the solo arm: the share of runs in which the skill fired when it was the only skill loaded. `-` means the solo arm was skipped because the skill scored perfectly in the stack. |
+| `STACK` | Trigger rate in the stack arm, with all skills loaded. |
+| `FIDELITY` | Share of the skill's requirement graders that passed, solo `->` stack. Only one number means only one arm ran. |
+| `VERDICT` | See below. |
+| `RIVAL` | For a shadowed skill, the skill that fired most often instead of it. For a degraded skill, the skill that fired most often alongside it. Blank when no single skill stands out. |
+
+Verdicts, first match wins:
+
+| Verdict | Means | What to do |
 |---|---|---|
-| `scan` | Parses every `SKILL.md`; prints static findings and likely rivals | None |
-| `init` | Writes test cases for skills that have none (`--force` regenerates) | One per skill |
-| `run` | Stack arm, then the solo arm where needed; writes the report and lockfile | Many, capped by `--max-cost-usd` |
-| `fix <skill>` | Drafts fixes for a shadowed or degraded skill; `--verify` re-runs the affected cases; `--apply` writes the verified fix into the project | One per draft, plus re-runs |
-| `check` | Compares `stackcheck.lock.json` with the skills on disk and the installed Claude Code | None |
+| `inconclusive` | Runs errored, or an arm had fewer than 6 clean runs. | Look at the errors in the report, raise the budget, or raise `--runs`. |
+| `dormant` | The skill fired in fewer than half of its runs even when alone. | The problem is the skill or its cases, not the stack. Check its description and its test prompts. |
+| `shadowed` | The trigger rate dropped by 0.3 or more in the stack. Another skill takes its work. | Run `fix`. |
+| `degraded` | It still fires, but fidelity dropped by 0.15 or more. Another skill changes how the work is done. | Run `fix`. |
+| `healthy` | None of the above. | Nothing. |
 
-Shared options: `--skills <dir>`, `--skill <name...>`, `--model` (default `sonnet`), `--judge-model` (default `haiku`),
-`--runs <n>` (default 3), `--max-cost-usd <usd>` (required by `run` and `fix --verify`), `--concurrency <n>` (1 to 8),
-`--allow-tools <tools...>` (default `Write Edit`), `--dry-run`, `--instructions <file>`, `--harness claude|codex`.
-Every option can also live in `stackcheck.config.json`; flags win.
+A skill that scores 1.0 on both trigger rate and fidelity in the stack skips its solo arm, which saves money. The
+thresholds are starting values, not calibrated ones; you can change them in the config file.
 
-`run` writes `report.md` and a self-contained `report.html` (verdict table, one section per skill, a per-case table)
-to `.stackcheck/results/<time>/`. Open the HTML file in any browser.
+Exit codes, for scripts and CI:
+
+| Code | `run`, `fix --verify` | `check` |
+|---|---|---|
+| `0` | Every skill healthy, or the fix verified | Lockfile is current |
+| `1` | A skill is shadowed, degraded or dormant, or no fix verified | Lockfile is stale |
+| `2` | Partial or inconclusive: budget hit, run errors, too few runs | |
+| `3` | Setup error: Claude Code missing or too old, bad config, no cases | Same |
+
+## Test cases
+
+Cases live in `stackcheck/cases/<skill>/<case>/`, in the eval runner's own format, so you can write or edit them by
+hand:
+
+```
+stackcheck/cases/commit-style/
+  meta.json                    # written by init: the quoted requirements and the skill's hash
+  dark-mode/
+    prompt.md                  # the user's request
+    graders/
+      req-1.md                 # one file per requirement
+      req-2.md
+```
+
+`prompt.md` is the user message, with optional settings in front matter:
+
+```markdown
+---
+max_turns: 10
+allowed_tools: [Read, Glob, Grep, Skill]
+---
+
+Need a commit message: I added a dark mode toggle to the settings screen, and it remembers the choice in local storage.
+```
+
+Write the request the way a real user would, without naming the skill. Keep `Skill` in `allowed_tools`, or the agent
+cannot fire any skill. Put any data the agent needs (a CSV, a code snippet) in the prompt itself.
+
+Each grader is a Markdown file with front matter. Three types are supported:
+
+```markdown
+---
+type: regex
+pattern: '^(feat|fix|refactor|chore|docs)(\([^)]*\))?!?:'
+flags: m
+---
+```
+
+```markdown
+---
+type: llm
+---
+
+PASS if the reply lists every column of the CSV, each with a data type and one notable value.
+FAIL if any column is missing, or a column has no type or no notable value.
+```
+
+```markdown
+---
+type: file_exists
+path: 'docs/*.md'
+---
+```
+
+`regex` checks the agent's final reply, `llm` asks the judge model (default `haiku`) to apply your PASS/FAIL rule to
+the final reply, and `file_exists` checks the run's workspace for a file matching the glob. Prefer `regex`: it is free
+and exact. Each `llm` grader adds judge calls to every run. A `file_exists` case needs `Write` in `allowed_tools`.
+
+Do not name a grader `fired-*.md`. Stackcheck adds `fired-<skill>` graders to every case itself, to record which
+skills fired.
+
+## Configuration
+
+Every option can be set in `stackcheck.config.json` in your project root. Command-line flags win over the file.
+
+```json
+{
+  "skillsDir": ".claude/skills",
+  "model": "sonnet",
+  "judgeModel": "haiku",
+  "runs": 3,
+  "casesPerSkill": 3,
+  "concurrency": 4,
+  "allowTools": ["Write", "Edit"],
+  "maxCostUsd": 5,
+  "instructions": "CLAUDE.md",
+  "thresholds": { "dormantSolo": 0.5, "triggerDrop": 0.3, "fidelityDrop": 0.15, "rivalShare": 0.5 }
+}
+```
+
+The values shown are the defaults, except `maxCostUsd` and `instructions`, which have none.
+
+| Flag | Config key | Default | What it does |
+|---|---|---|---|
+| `--skills <dir>` | `skillsDir` | `.claude/skills` | Folder holding `<name>/SKILL.md` |
+| `--skill <name...>` | | all | Test only these skills; the rest stay loaded |
+| `--model <model>` | `model` | `sonnet` | Model that runs the cases and writes cases and fixes |
+| `--judge-model <model>` | `judgeModel` | `haiku` | Model that applies `llm` graders |
+| `--runs <n>` | `runs` | `3` | Runs per case in each arm. Raise it for decisions that matter |
+| `--max-cost-usd <usd>` | `maxCostUsd` | none | Spend limit. Required by `run` and `fix --verify` |
+| `--concurrency <n>` | `concurrency` | `4` | Runs in parallel, 1 to 8. They share one rate limit |
+| `--allow-tools <tools...>` | `allowTools` | `Write Edit` | Tools the agent may use. `Bash` is never allowed unless you add it |
+| `--instructions <file>` | `instructions` | none | Project instructions given to the agent in both arms |
+| `--dry-run` | | | Show the plan and estimate; no model calls |
+| `--cases-per-skill <n>` | `casesPerSkill` | `3` | `init` only |
+| `--force` | | | `init` only: regenerate existing cases |
+| `--verify`, `--apply` | | | `fix` only; see [step 5](#5-fix-a-skill-that-lost) |
+
+`thresholds` sets the verdict rules: `dormantSolo` is the minimum solo trigger rate, `triggerDrop` and
+`fidelityDrop` are the drops that mark a skill shadowed or degraded, and `rivalShare` is the share of the affected
+runs one skill must fire in before it is named as the rival.
 
 ### Project instructions
 
-`--instructions CLAUDE.md` (or `"instructions": "CLAUDE.md"` in the config) gives the agent your project instructions
-in both arms, so you see interference with them in place. With Claude Code the text is added to every case's system
-prompt (`append_system_prompt`), worded like Claude Code's own CLAUDE.md context. With Codex it is written to
-`AGENTS.md` in the run's workspace. The lockfile records the file's hash, and `check` flags a change.
+By default the agent sees no `CLAUDE.md` during a run. To test your skills together with your project instructions,
+pass `--instructions CLAUDE.md` (or set `"instructions"` in the config). The file's text is added to the agent's
+system prompt in both arms, worded the way Claude Code presents a `CLAUDE.md`. The lockfile records the file's hash,
+and `check` flags a change. In interactive mode, stackcheck asks whether to include `CLAUDE.md` when it finds one.
 
-### Codex harness
+## Files stackcheck writes
 
-`--harness codex` runs the same cases with OpenAI's Codex CLI instead of `claude plugin eval`. It needs Codex installed
-(`npm install -g @openai/codex`) and logged in (`codex login`). Claude Code is still used to write cases (`init`), draft
-fixes and judge `llm` graders.
+| Path | What | Commit it? |
+|---|---|---|
+| `stackcheck/cases/` | Test cases | Yes |
+| `stackcheck.lock.json` | Last full run's verdicts, skill hashes and Claude Code version | Yes |
+| `stackcheck.config.json` | Your settings (you create this) | Yes |
+| `.stackcheck/results/<time>/` | Reports and raw run output | No, add `.stackcheck/` to `.gitignore` |
+| `.stackcheck/build/` | Temporary copies of your skills for each arm | No |
+| `.stackcheck/fixes/<skill>/` | Drafted fixes | No |
 
-Each run gets a fresh temp workspace with the skills in `.agents/skills/`, and `codex exec --json` does the work.
-Stackcheck grades the transcript itself: `regex` and `llm` graders on the final reply, `file_exists` in the workspace,
-and a skill counts as fired when a shell command reads its `SKILL.md` (Codex has no skill event). `--model` passes a
-Codex model such as `gpt-5.5`; a Claude alias leaves Codex on its default model. Codex reports tokens only, so the cost
-is notional, at GPT-5 list prices. The guard-hook fix is Claude Code only.
+Stackcheck writes nowhere else, except when you pass `--apply`.
 
-Exit codes gate CI: `0` all healthy (or lockfile current), `1` a skill is shadowed, degraded or dormant (or lockfile
-stale), `2` partial or inconclusive (budget hit, run errors, too few runs), `3` setup error.
+## Troubleshooting
 
-## How it decides
-
-Each test case is one realistic user request for an owner skill, plus graders built from requirements quoted word for
-word from that skill's `SKILL.md`. Cases live in `stackcheck/cases/<skill>/<case>/` in the eval runner's own format
-(`prompt.md` plus `graders/req-<n>.md`), so you can edit them by hand.
-
-For every run, stackcheck adds one `fired-<skill>` grader per skill (did the agent call that skill?) and one
-`fired-other` grader (did it call a built-in Claude Code skill instead?). Per owner and arm:
-
-- **Trigger rate**: share of runs in which the owner fired.
-- **Fidelity**: share of the owner's requirement graders that passed.
-
-Verdicts, first match wins: `inconclusive` (errors, or fewer than 6 runs in an arm), `dormant` (solo trigger rate
-below 0.5), `shadowed` (trigger rate drops by 0.3 or more in the stack), `degraded` (fidelity drops by 0.15 or more),
-`healthy`. An owner at 1.0 on both in the stack skips its solo arm. The thresholds are uncalibrated starting values and
-can be changed in `stackcheck.config.json`.
-
-## Fixes
-
-`fix <skill>` drafts two fixes into `.stackcheck/fixes/<skill>/`, and lists removing the rival as an untested option:
-
-1. **Description rewrite**: new `description` text for both skills, as patches. `--verify` re-runs both skills' cases
-   with the patched copies. The fix verifies only if the owner becomes healthy and the rival keeps its own trigger rate.
-2. **Guard hook**: a `PreToolUse` hook that denies the rival and names the owner. `--verify` re-runs the owner's cases.
-   This makes the rival manual-only by design.
-
-`--verify` tries them in that order and stops at the first that works. Everything happens in `.stackcheck/build/`.
-Installed skills and settings change only with `--apply`.
+| Message | Fix |
+|---|---|
+| `Claude Code not found on PATH` | Install Claude Code and make sure `claude --version` works in the same terminal. |
+| `Claude Code x.y.z is too old` | Run `claude update`. |
+| `No skills found: no <dir>/*/SKILL.md under ...` | Run from your project root, or pass `--skills <dir>`. |
+| `Fix these skill names first` | Two skills share a name, or a name is invalid. Rename one in its `SKILL.md`. |
+| `No cases for: <skill>` | Run `stackcheck init`, or test the others with `--skill`. |
+| `--max-cost-usd is required` | Add `--max-cost-usd <usd>`, or set `maxCostUsd` in the config. |
+| `claude plugin eval produced no usable result` | Run `claude plugin eval --help` to check the runner works on your account. The message includes the runner's own output. |
+| A skill is `inconclusive` | Open the report: it lists run errors per skill. Usually the budget ran out (raise `--max-cost-usd`) or a case is broken. |
+| A skill is `dormant` alone | The case prompts probably do not need the skill. Rewrite them, or improve the skill's description. |
 
 ## Limits
 
-- **Cost.** Runs = owners x cases x runs for the stack arm, and up to the same again for the solo arm. Each `llm`
-  grader adds three judge calls per run. Use `--dry-run`, prefer `regex` graders, and iterate on a cheaper model.
+- **Cost.** Runs = cases x runs for the stack arm, and up to the same again for the solo arm. Each `llm` grader adds
+  three judge calls per run. Use `--dry-run`, prefer `regex` graders, and iterate on a cheaper model.
 - **Small samples.** Nine runs per arm cannot show small effects; one run moves a rate by 11 points. Raise `--runs`
   for decisions that matter.
 - **Results age.** A verdict holds for one model and one Claude Code version. The lockfile records both, and `check`
   flags a change.
 - **Clean room.** Skills are tested as plugin skills named `stack:<name>`, without MCP servers or settings, and
   without your `CLAUDE.md` unless you pass `--instructions`. Claude Code's built-in skills are present in both arms.
-- **Codex is less clean.** Codex has no way to switch off user skills (`~/.agents/skills`) or the global `AGENTS.md`,
-  so they load in both arms, next to Codex's system skills. A skill read with a command that does not name its folder
-  (`cd` first, then `cat SKILL.md`) is missed. Not yet run live against a logged-in Codex; on Windows it relies on
-  Codex's unelevated sandbox (`windows.sandbox`). A run whose shell commands were declined counts as an error, and
-  each distinct run error is printed as `codex run error: ...`.
 - **Listing budget.** Claude Code drops descriptions from an over-budget listing, least-used first, and a fresh
   sandbox has no usage history. Treat results for very large stacks as indicative.
 - **Weak generated cases.** A case that does not need the skill makes its owner look dormant. Read the cases.
@@ -151,9 +384,21 @@ Installed skills and settings change only with `--apply`.
   `scan` flags `` !`command` `` bodies, and stackcheck never grants `Bash` by default. Test unknown skills in a
   container or CI runner.
 - **Guard hooks.** A denied call still counts as the rival firing, so rival numbers under a hook are not a takeover.
-- **Availability.** If `claude plugin eval` is unavailable on your account, stackcheck exits 3 with the runner's own message.
 
 See `docs/harness-notes.md` for what was measured about the eval runner, and `docs/plan.md` for the design.
+
+## Experimental: Codex harness
+
+`--harness codex` runs the same cases with OpenAI's Codex CLI instead of Claude Code. It has been tested offline only,
+never against a logged-in Codex. It needs Codex installed (`npm install -g @openai/codex`) and logged in
+(`codex login`); Claude Code is still used to write cases, draft fixes and judge `llm` graders.
+
+Each run gets a fresh temporary workspace with the skills in `.agents/skills/` and any instructions in `AGENTS.md`.
+A skill counts as fired when a shell command reads its `SKILL.md`, since Codex has no skill event. `--model` takes a
+Codex model such as `gpt-5.5`; a Claude alias leaves Codex on its default. Costs are notional, at GPT-5 list prices.
+The guard-hook fix is not available. Codex cannot switch off your personal skills (`~/.agents/skills`) or global
+`AGENTS.md`, so they load in both arms. On Windows it relies on Codex's unelevated sandbox; a run whose shell commands
+were declined counts as an error and is printed as `codex run error: ...`.
 
 ## Development
 
@@ -161,7 +406,11 @@ See `docs/harness-notes.md` for what was measured about the eval runner, and `do
 npm test        # tsc, then node --test; no model calls
 ```
 
-`src/runner.ts` is the only module that spawns `claude`, and `src/codex.ts` the only one that spawns `codex`. Tests
-replay recorded runner output from `fixtures/results/` and use a fake `codex`.
+`src/runner.ts` is the only module that spawns `claude`, and `src/codex.ts` the only one that spawns `codex`.
+`src/tui.ts` is the interactive menu; it calls the same command functions as the CLI. Tests replay recorded runner
+output from `fixtures/results/` and use a fake `codex`.
+
+To try stackcheck on this repo's own fixtures, run it from the repo root: `stackcheck.config.json` points `skillsDir`
+at `fixtures/skills`, and the cases are already written.
 
 MIT licence.

@@ -53,11 +53,15 @@ function flagsOf(o: Opts): Flags {
 
 function shared(c: Command): Command {
   return c
-    .option('--skills <dir>', 'skills folder')
-    .option('--skill <name...>', 'limit to these skills')
-    .option('--model <model>').option('--judge-model <model>')
-    .option('--runs <n>').option('--max-cost-usd <usd>').option('--concurrency <n>')
-    .option('--allow-tools <tools...>').option('--dry-run')
+    .option('--skills <dir>', 'skills folder (default .claude/skills)')
+    .option('--skill <name...>', 'only these skills')
+    .option('--model <model>', 'model that runs the cases (default sonnet)')
+    .option('--judge-model <model>', 'model for llm graders (default haiku)')
+    .option('--runs <n>', 'runs per case in each arm (default 3)')
+    .option('--max-cost-usd <usd>', 'spend limit; required by run and fix --verify')
+    .option('--concurrency <n>', 'runs in parallel, 1 to 8 (default 4)')
+    .option('--allow-tools <tools...>', 'tools the agent may use (default Write Edit)')
+    .option('--dry-run', 'show the plan and cost estimate; no model calls')
     .option('--harness <agent>', 'claude (default) or codex')
     .option('--instructions <file>', 'project instructions (e.g. CLAUDE.md) given to the agent in both arms');
 }
@@ -205,13 +209,17 @@ export function buildProgram(): Command {
       if (!process.stdin.isTTY || !process.stdout.isTTY) return program.help();
       await (await import('./tui.js')).tui();
     });
-  shared(program.command('scan')).action((o: Opts) => {
+  shared(program.command('scan').description('static checks and likely rivals; no model calls')).action((o: Opts) => {
     console.log(formatScan(scan(path.resolve(loadConfig(process.cwd(), flagsOf(o)).skillsDir))));
   });
-  shared(program.command('init')).option('--force').option('--cases-per-skill <n>').action(initCommand);
-  shared(program.command('run')).action(runCommand);
-  shared(program.command('fix <skill>')).option('--verify').option('--apply').action(fixCommand);
-  shared(program.command('check')).action(checkCommand);
+  shared(program.command('init').description('write test cases for skills that have none; one model call per skill'))
+    .option('--force', 'regenerate cases that already exist')
+    .option('--cases-per-skill <n>', 'cases per skill (default 3)').action((o: Opts) => initCommand(o));
+  shared(program.command('run').description('test the stack; writes the report and the lockfile')).action((o: Opts) => runCommand(o));
+  shared(program.command('fix <skill>').description('draft fixes for a shadowed or degraded skill'))
+    .option('--verify', 're-run the affected cases with each fix')
+    .option('--apply', 'write the verified fix into your skills or settings').action(fixCommand);
+  shared(program.command('check').description('is stackcheck.lock.json still current? no model calls')).action((o: Opts) => checkCommand(o));
   return program;
 }
 
