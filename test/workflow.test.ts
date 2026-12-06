@@ -8,7 +8,7 @@ import { discover } from '../src/stack.js';
 import { DEFAULT_CONFIG } from '../src/types.js';
 import type { EvalResult, Exec, RunFacts } from '../src/types.js';
 import {
-  HANDOFFS_ROOT, WORKFLOW_FILE, applyExport, exportPlan, forkSkill, guideMd, handoffStats, loadHandoffs, readWorkflow,
+  HANDOFFS_ROOT, WORKFLOW_FILE, applyExport, exportPlan, forkSkill, guideMd, handoffStats, loadHandoffs, pairs, readWorkflow,
   resolveWorkflow, testWorkflow, validateHandoffs, workflowStack, writeWorkflow, type HandoffCase, type Workflow,
 } from '../src/workflow.js';
 
@@ -123,7 +123,7 @@ test('validateHandoffs and loadHandoffs', () => {
 });
 
 const fact = (o: Partial<RunFacts>): RunFacts => ({ owner: 'a', caseName: 'c', error: null, ownerFired: true, rivalsFired: ['b'], otherFired: false,
-  reqPassed: 1, reqTotal: 1, graderThrew: [], ...o });
+  reqPassed: 1, reqTotal: 1, graderThrew: [], evalName: 'a--b--c', ...o });
 const hcase: HandoffCase = { owner: 'a', next: 'b', name: 'c', evalName: 'a--b--c', dir: '' };
 
 test('handoffStats verdicts', () => {
@@ -134,7 +134,12 @@ test('handoffStats verdicts', () => {
   assert.equal(v(Array(3).fill(fact({ ownerFired: false, rivalsFired: [], reqPassed: 0 }))), 'neither');
   assert.equal(v(Array(3).fill(fact({ reqPassed: 0 }))), 'out-of-order');
   assert.equal(v([fact({}), fact({})]), 'inconclusive');
-  assert.equal(v([fact({}), fact({}), fact({ error: 'x' })]), 'inconclusive');
+  assert.equal(v([fact({}), fact({}), fact({ error: 'x' })]), 'inconclusive', 'two clean runs');
+  assert.equal(v([fact({}), fact({}), fact({}), fact({ error: 'x' })]), 'hands-off', 'one failed run does not void three clean ones');
+  // same first step and case name in two pairs: each pair counts only its own runs
+  const other: HandoffCase = { owner: 'a', next: 'z', name: 'c', evalName: 'a--z--c', dir: '' };
+  const mixed = handoffStats([fact({}), fact({}), fact({}), ...Array(3).fill(fact({ evalName: 'a--z--c', rivalsFired: [], reqPassed: 0 }))], [hcase, other]);
+  assert.deepEqual(mixed.map((s) => [s.to, s.runs, s.verdict]), [['b', 3, 'hands-off'], ['z', 3, 'stops-after-first']]);
 });
 
 test('testWorkflow: team arm, then mine with the remaining budget; hand-off from the order grader', async () => {
@@ -167,4 +172,47 @@ test('testWorkflow: team arm, then mine with the remaining budget; hand-off from
   assert.equal(r.costUsd, 1);
   const order = fs.readFileSync(path.join(d, 'build', 'team', 'evals', 'sp__plan--sp__tdd--one', 'prompt.md'), 'utf8');
   assert.match(order, /plugins:\n {2}- \.\.\/\.\.\n {2}- \.\.\/\.\.\/vendor\/sp/);
+});
+
+test('review cases: fork names, fork consistency, repeated pairs, forks validation', () => {
+  const { home, cwd, w } = world();
+  const sp = discover(cwd, home).plugins.find((p) => p.name === 'sp')!;
+  const tdd = sp.skills.find((s) => s.name === 'sp:tdd')!;
+  assert.throws(() => forkSkill(w, tdd, 'tdd', cwd), /would block a skill called tdd/);
+  const f = forkSkill(w, tdd, 'swe-tdd', cwd);
+  assert.throws(() => forkSkill(f, tdd, 'other', cwd), /already forked as swe-tdd/);
+  const back = resolveWorkflow({ ...f, steps: ['sp:plan', 'sp:tdd'] }, discover(cwd, home), cwd);
+  assert.ok(back.problems.some((p) => /step sp:tdd is replaced by the fork swe-tdd/.test(p)));
+  const twice = resolveWorkflow({ ...f, skills: [...f.skills, 'x'], forks: { ...f.forks, x: 'sp:tdd' } }, discover(cwd, home), cwd);
+  assert.ok(twice.problems.some((p) => /forked more than once/.test(p)));
+  assert.ok(resolveWorkflow({ ...w, skills: ['swe-workflow'] }, discover(cwd, home), cwd).problems.some((p) => /generated guide skill/.test(p)));
+  assert.deepEqual(pairs({ ...w, steps: ['a', 'b', 'a', 'b', 'b'] }), [['a', 'b'], ['b', 'a']]);
+  write(path.join(cwd, WORKFLOW_FILE), JSON.stringify({ ...w, forks: null }));
+  assert.throws(() => readWorkflow(cwd), /forks must map skill to skill/);
+});
+
+test('export: refuses to replace a different project skill without force; drops pins of forks that are gone; CRLF guard is ours', () => {
+  const { home, cwd, w } = world();
+  skill(path.join(cwd, '.claude', 'skills'), 'review', 'Team review, edited by a teammate.');
+  const tdd = discover(cwd, home).plugins.find((p) => p.name === 'sp')!.skills.find((s) => s.name === 'sp:tdd')!;
+  const f = forkSkill({ ...w, skills: [] , steps: ['sp:plan', 'sp:tdd'] }, tdd, 'swe-tdd', cwd);
+  const r = resolveWorkflow({ ...f, skills: [...f.skills] }, discover(cwd, home), cwd);
+  const plan = exportPlan(f, r, cwd, home);
+  applyExport(plan);
+  // the exported guard file with CRLF line endings, as a Windows checkout would have it
+  const g = path.join(cwd, '.claude', 'hooks', 'guard.mjs');
+  fs.writeFileSync(g, fs.readFileSync(g, 'utf8').replace(/\n/g, '\r\n'));
+  // the teammate's edit to the exported fork
+  fs.appendFileSync(path.join(cwd, '.claude', 'skills', 'swe-tdd', 'SKILL.md'), 'local edit\n');
+  const again = exportPlan(f, resolveWorkflow(f, discover(cwd, home), cwd), cwd, home);
+  assert.deepEqual(again.copies.filter((c) => c.replace).map((c) => path.basename(c.to)), ['swe-tdd']);
+  assert.throws(() => applyExport(again), /would be replaced/);
+  applyExport(again, true);
+  // drop the fork: its pin goes, a pin from fix --apply stays
+  const guardJson = path.join(cwd, '.claude', 'hooks', 'guard.json');
+  fs.writeFileSync(guardJson, JSON.stringify({ ...JSON.parse(fs.readFileSync(guardJson, 'utf8')), 'other:x': 'Use y.' }));
+  const plain = { ...f, skills: [], steps: ['sp:plan', 'sp:tdd'], forks: {} };
+  const last = exportPlan(plain, resolveWorkflow(plain, discover(cwd, home), cwd), cwd, home);
+  const pins = JSON.parse(last.writes.find((x) => x.file.endsWith('guard.json'))!.content);
+  assert.deepEqual(pins, { 'other:x': 'Use y.' });
 });

@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stringify } from 'yaml';
-import { fileKey, guardFiles, orderGrader, setFrontmatterKey } from './build.js';
+import { fileKey, guardFiles, isOwnGuard, orderGrader, setFrontmatterKey } from './build.js';
 import { generate } from './runner.js';
 import { runArm, type RunConfig } from './run.js';
-import { readSkill, readSkills, scanSkills } from './scan.js';
+import { hashSkill, readSkill, readSkills, scanSkills } from './scan.js';
 import { claudeDir, discover, type Installed, type Stack, type StackPlugin } from './stack.js';
 import { SetupError } from './types.js';
 import type { Case, Exec, RunFacts, Skill } from './types.js';
@@ -37,7 +37,8 @@ export function readWorkflow(cwd = process.cwd()): Workflow {
     typeof w?.name !== 'string' || !NAME.test(w.name) ? 'name must be kebab-case' : '',
     typeof w?.description !== 'string' ? 'description must be a string' : '',
     ...(['plugins', 'skills', 'steps'] as const).map((k) => (strings(w?.[k]) ? '' : `${k} must be a list of names`)),
-    w?.forks !== undefined && (typeof w.forks !== 'object' || !Object.values(w.forks).every((v) => typeof v === 'string')) ? 'forks must map skill to skill' : '',
+    w?.forks !== undefined && (!w.forks || typeof w.forks !== 'object' || Array.isArray(w.forks)
+      || !Object.values(w.forks).every((v) => typeof v === 'string')) ? 'forks must map skill to skill' : '',
   ].filter(Boolean);
   if (bad.length) throw new SetupError(`${WORKFLOW_FILE}: ${bad.join('; ')}.`);
   return w;
@@ -87,12 +88,21 @@ export function resolveWorkflow(w: Workflow, installed: Installed, cwd = process
   }
   const all = [...plugins.flatMap((p) => p.skills), ...own];
   for (const s of w.steps) if (!all.some((x) => x.name === s)) problems.push(`step ${s} is not a skill of the workflow's plugins or skills`);
+  const forks = Object.entries(w.forks ?? {});
+  for (const [fork, orig] of forks) {
+    if (!w.skills.includes(fork)) problems.push(`fork ${fork} (of ${orig}) is not in the workflow's skills`);
+    if (w.steps.includes(orig)) problems.push(`step ${orig} is replaced by the fork ${fork}; make ${fork} the step, or drop the fork`);
+    const same = forks.filter(([, o]) => o === orig).map(([f]) => f);
+    if (same.length > 1) problems.push(`${orig} is forked more than once (${same.join(', ')}); keep one`);
+    if (fork === bare(orig)) problems.push(`fork ${fork} has the same short name as ${orig}, so the guard hook would block the fork too; fork it again under another name`);
+  }
+  if (w.skills.includes(guideName(w))) problems.push(`${guideName(w)} is the generated guide skill; remove it from skills`);
   const dir = path.resolve(cwd, GUIDE_DIR, guideName(w));
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), guideMd(w, all));
   const pins = Object.fromEntries(Object.entries(w.forks ?? {}).map(([fork, orig]) =>
-    [orig, `This project uses its own version of this skill. Load the ${fork} skill instead.`]));
-  return { plugins, own: [...own, readSkill(dir)], pins, problems };
+    [orig, `${FORK_PIN} Load the ${fork} skill instead.`]));
+  return { plugins, own: [...own.filter((s) => s.name !== guideName(w)), readSkill(dir)], pins, problems: [...new Set(problems)] };
 }
 
 /**
@@ -114,7 +124,12 @@ export function workflowStack(cwd = process.cwd(), mine = false, home = claudeDi
     where: `the ${w.name} workflow${mine ? ' on top of your setup' : ''} (${plugins.length} plugins, ${own.length} own skills)` };
 }
 
-export const pairs = (w: Workflow): [string, string][] => w.steps.slice(1).map((b, i) => [w.steps[i]!, b]);
+/** Neighbouring steps, each pair once even when steps repeat. */
+export function pairs(w: Workflow): [string, string][] {
+  const seen = new Set<string>();
+  return w.steps.slice(1).map((b, i): [string, string] => [w.steps[i]!, b])
+    .filter(([a, b]) => a !== b && !seen.has(`${a}\n${b}`) && Boolean(seen.add(`${a}\n${b}`)));
+}
 const pairDir = (root: string, a: string, b: string) => path.resolve(root, `${fileKey(a)}--${fileKey(b)}`);
 
 /** A hand-off case: owner is the first skill, next the one that should follow it. */
@@ -187,11 +202,12 @@ export interface HandoffStats { from: string; to: string; runs: number; errors: 
 export function handoffStats(facts: RunFacts[], cases: HandoffCase[]): HandoffStats[] {
   const out: HandoffStats[] = [];
   for (const [from, to] of [...new Map(cases.map((c) => [`${c.owner}\n${c.next}`, [c.owner, c.next] as const])).values()]) {
-    const mine = facts.filter((f) => cases.some((c) => c.owner === from && c.next === to && c.name === f.caseName && f.owner === from));
+    // by eval name: the same first step and case name can appear in two pairs
+    const mine = facts.filter((f) => cases.some((c) => c.owner === from && c.next === to && c.evalName === f.evalName));
     const ok = mine.filter((f) => f.error === null);
     const rate = (p: (f: RunFacts) => boolean) => (ok.length ? ok.filter(p).length / ok.length : 0);
     const first = rate((f) => f.ownerFired), second = rate((f) => f.rivalsFired.includes(to)), inOrder = rate((f) => f.reqPassed > 0);
-    const verdict: HandoffVerdict = mine.length - ok.length > 0 || ok.length < 3 ? 'inconclusive'
+    const verdict: HandoffVerdict = ok.length < 3 ? 'inconclusive'
       : inOrder >= 0.5 ? 'hands-off'
       : first >= 0.5 && second < 0.5 ? 'stops-after-first'
       : first < 0.5 && second >= 0.5 ? 'skips-first'
@@ -228,7 +244,7 @@ const SAY: Record<HandoffVerdict, string> = {
   'skips-first': 'the agent goes straight to the second skill',
   neither: 'neither skill fires',
   'out-of-order': 'both fire, but not first-then-second',
-  inconclusive: 'too few clean runs',
+  inconclusive: 'fewer than 3 clean runs',
 };
 
 export function formatWorkflowResult(r: WorkflowResult): string {
@@ -266,8 +282,13 @@ export function formatWorkflow(w: Workflow, r: Resolved): string {
 export function forkSkill(w: Workflow, original: Skill, as: string, cwd = process.cwd()): Workflow {
   if (!original.plugin) throw new SetupError(`${original.name} is not a plugin skill; edit it where it is.`);
   if (!NAME.test(as)) throw new SetupError(`"${as}" is not a valid skill name (kebab-case).`);
+  // a fork named like the original's short name would be blocked by its own guard hook
+  if (as === bare(original.name)) throw new SetupError(`Name the copy something other than ${as}: the hook that blocks ${original.name} would block a skill called ${as} too.`);
+  const already = Object.entries(w.forks ?? {}).find(([, o]) => o === original.name);
+  if (already) throw new SetupError(`${original.name} is already forked as ${already[0]}; change ${WORKFLOW_SKILLS}/${already[0]}/ instead.`);
   const dest = path.resolve(cwd, WORKFLOW_SKILLS, as);
   if (fs.existsSync(dest)) throw new SetupError(`${path.relative(cwd, dest)} already exists.`);
+  if (fs.existsSync(path.resolve(cwd, '.claude', 'skills', as))) throw new SetupError(`The project already has a skill called ${as} in .claude/skills; pick another name.`);
   fs.cpSync(original.dir, dest, { recursive: true, dereference: true });
   const md = path.join(dest, 'SKILL.md');
   fs.writeFileSync(md, setFrontmatterKey(fs.readFileSync(md, 'utf8'), 'name', as));
@@ -278,7 +299,14 @@ export function forkSkill(w: Workflow, original: Skill, as: string, cwd = proces
   };
 }
 
-export interface ExportPlan { writes: { file: string; content: string }[]; copies: { from: string; to: string }[]; notes: string[] }
+export interface ExportPlan {
+  writes: { file: string; content: string }[];
+  copies: { from: string; to: string; replace: boolean }[]; // replace: the project already has different content there
+  notes: string[];
+}
+
+/** Deny reasons written for forks start with this, so a later export can drop pins for forks that are gone. */
+const FORK_PIN = 'This project uses its own version of this skill.';
 
 /** What `workflow export --apply` writes into the project, so the team gets the workflow from git. */
 export function exportPlan(w: Workflow, r: Resolved, cwd = process.cwd(), home = claudeDir()): ExportPlan {
@@ -305,13 +333,16 @@ export function exportPlan(w: Workflow, r: Resolved, cwd = process.cwd(), home =
   settings.enabledPlugins = enabled;
   if (Object.keys(markets).length) settings.extraKnownMarketplaces = markets;
   const writes: ExportPlan['writes'] = [];
-  if (Object.keys(r.pins).length) {
-    const hooksDir = path.resolve(cwd, '.claude', 'hooks');
-    const pins = { ...(readJson(path.join(hooksDir, 'guard.json')) as Record<string, string>), ...r.pins };
+  const hooksDir = path.resolve(cwd, '.claude', 'hooks');
+  const oldPins = readJson(path.join(hooksDir, 'guard.json')) as Record<string, string>;
+  // pins from fix --apply stay; pins this export wrote for forks that are gone are dropped
+  const kept = Object.fromEntries(Object.entries(oldPins).filter(([k, v]) => !(typeof v === 'string' && v.startsWith(FORK_PIN) && !(k in r.pins))));
+  if (Object.keys(r.pins).length || Object.keys(kept).length !== Object.keys(oldPins).length) {
+    const pins = { ...kept, ...r.pins };
     const files = guardFiles(pins, 'project');
     const script = files.find((x) => x.path === 'hooks/guard.mjs')!;
     const scriptFile = path.join(hooksDir, 'guard.mjs');
-    if (fs.existsSync(scriptFile) && fs.readFileSync(scriptFile, 'utf8') !== script.content) throw new SetupError(`${scriptFile} exists and was not written by stackcheck; not overwriting it.`);
+    if (fs.existsSync(scriptFile) && !isOwnGuard(fs.readFileSync(scriptFile, 'utf8'))) throw new SetupError(`${scriptFile} exists and was not written by stackcheck; not overwriting it.`);
     writes.push({ file: scriptFile, content: script.content }, { file: path.join(hooksDir, 'guard.json'), content: files.find((x) => x.path === 'hooks/guard.json')!.content });
     const hooks = (settings.hooks ?? {}) as { PreToolUse?: unknown[] };
     const pre = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : [];
@@ -326,12 +357,16 @@ export function exportPlan(w: Workflow, r: Resolved, cwd = process.cwd(), home =
   for (const s of r.own) {
     const to = path.join(skillsDir, s.name === guideName(w) ? s.name : s.dirName);
     if (path.resolve(s.dir) === to) continue; // already a project skill
-    copies.push({ from: s.dir, to });
+    if (fs.existsSync(to) && hashSkill(to) === hashSkill(s.dir)) continue; // already exported, unchanged
+    copies.push({ from: s.dir, to, replace: fs.existsSync(to) });
   }
   return { writes, copies, notes };
 }
 
-export function applyExport(plan: ExportPlan): string[] {
+/** Writes the plan. A copy over a different project skill needs force: it may be someone's edits. */
+export function applyExport(plan: ExportPlan, force = false): string[] {
+  const clash = plan.copies.filter((c) => c.replace);
+  if (clash.length && !force) throw new SetupError(`These project skills differ from what the workflow would write, and would be replaced:\n${clash.map((c) => `  ${c.to}`).join('\n')}\nCompare them first; pass --force to replace them.`);
   for (const w of plan.writes) { fs.mkdirSync(path.dirname(w.file), { recursive: true }); fs.writeFileSync(w.file, w.content); }
   for (const c of plan.copies) { fs.rmSync(c.to, { recursive: true, force: true }); fs.cpSync(c.from, c.to, { recursive: true, dereference: true }); }
   return [...plan.writes.map((w) => w.file), ...plan.copies.map((c) => c.to)];

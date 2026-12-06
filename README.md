@@ -314,7 +314,9 @@ stackcheck workflow fork superpowers:verification-before-completion --as verify-
 ```
 
 A plugin skill cannot be edited in place: the next plugin update would undo it. `fork` copies it into
-`stackcheck/skills/verify-first/` for you to change, and the workflow uses the copy from then on. In tests, and in the
+`stackcheck/skills/verify-first/` for you to change, and the workflow uses the copy from then on. Without `--as` the
+copy is named `<workflow>-<skill>`; it cannot keep the original's short name, because the hook that blocks the
+original would block it too. In tests, and in the
 project after export, a guard hook blocks the original so the agent loads your copy instead.
 
 ### 3. Test the hand-offs
@@ -367,7 +369,11 @@ Export writes into the project:
 - `.claude/settings.json`: `enabledPlugins` for the workflow's plugins, and `extraKnownMarketplaces` for any that
   come from a marketplace other than the official one. Your other settings are kept.
 - `.claude/skills/`: the guide skill, your forks, and any personal skills the workflow uses.
-- `.claude/hooks/guard.mjs` and `guard.json`, when a fork replaces a plugin skill.
+- `.claude/hooks/guard.mjs` and `guard.json`, when a fork replaces a plugin skill. Pins it wrote for forks you have
+  since dropped are removed; pins from `fix --apply` stay.
+
+If a project skill of the same name already exists with different content (say a teammate edited the exported copy),
+export lists it as `REPLACE` and `--apply` stops; compare the two, then add `--force` to replace it.
 
 Commit `.claude/` and `stackcheck/`. When teammates open the project and trust it, Claude Code asks them to install the
 listed plugins. A lockfile from `stackcheck run --stack workflow` describes only the team's stack, so

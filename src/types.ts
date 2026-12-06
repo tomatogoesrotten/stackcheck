@@ -8,6 +8,7 @@ export const EST_RUN_SECONDS = 9;
 /** One run with a whole installed setup loaded (8 plugins, 4 with session hooks), measured in the v2 spike. */
 export const EST_RUN_USD_INSTALLED = 0.07;
 export const EST_RUN_SECONDS_INSTALLED = 28;
+export const EST_GEN_USD = 0.05; // one case-writing call (claude -p), measured at $0.03 with Sonnet
 
 /** Setup problems: Claude Code missing or too old, no skills, cases that fail to load. The CLI exits 3. */
 export class SetupError extends Error {}
@@ -76,6 +77,7 @@ export interface RunFacts {
   reqPassed: number; reqTotal: number; // graders that threw are in neither
   graderThrew: string[]; // "<grader>: <explanation>"
   reply?: string; // first grader `evidence`, for report.md
+  evalName?: string; // the case's eval name, unique per run (owner + case name is not, for hand-off cases)
   costUsd?: number; turns?: number; seconds?: number; // per run, when the runner reports them
 }
 export interface ArmStats { runs: number; errors: number; triggerRate: number; fidelity: number | null }

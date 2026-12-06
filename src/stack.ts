@@ -151,7 +151,8 @@ export interface Stack {
 }
 
 export function loadStack(cfg: Config, cwd = process.cwd()): Stack {
-  if (cfg.stack === 'workflow') return workflowStack(cwd, false, claudeDir(), cfg.skillsDir);
+  // a workflow's project skills are .claude/skills, where export writes them
+  if (cfg.stack === 'workflow') return workflowStack(cwd, false, claudeDir());
   if (cfg.stack === 'folder') {
     const sr = scan(path.resolve(cwd, cfg.skillsDir));
     return { skills: sr.skills, plugins: [], sr, where: cfg.skillsDir };

@@ -27,7 +27,7 @@ export function toFacts(result: EvalResult, cases: Case[], skillNames: string[])
         } else { reqTotal++; if (g.passed) reqPassed++; }
       }
       out.push({
-        owner: c.owner, caseName: c.name,
+        owner: c.owner, caseName: c.name, evalName: c.evalName,
         error: run.error ?? (run.skippedPaidGraders ? 'paid graders skipped' : null),
         ownerFired: passed.has(c.owner),
         rivalsFired: skillNames.filter((s) => s !== c.owner && passed.has(s)),

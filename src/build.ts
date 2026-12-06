@@ -70,7 +70,7 @@ process.stdin.on('end', () => {
 `;
 
 /** True when a guard.mjs on disk was written by stackcheck (this or an earlier version). */
-export const isOwnGuard = (content: string) => content === GUARD_MJS || content.replace(/\r\n/g, '\n') === GUARD_MJS_0_1;
+export const isOwnGuard = (content: string) => [GUARD_MJS, GUARD_MJS_0_1].includes(content.replace(/\r\n/g, '\n'));
 
 export function guardFiles(pins: Record<string, string>, root: 'plugin' | 'project'): { path: string; content: string }[] {
   const command = root === 'plugin'

@@ -10,7 +10,8 @@ import {
 import { fileKey } from './build.js';
 import { formatScan } from './scan.js';
 import { discover, formatStack, inspect, loadStack, type Installed, type StackPlugin } from './stack.js';
-import { WORKFLOW_FILE, WORKFLOW_SKILLS, formatWorkflow, readWorkflow, resolveWorkflow, writeWorkflow, type Workflow } from './workflow.js';
+import { readSkills } from './scan.js';
+import { WORKFLOW_FILE, WORKFLOW_SKILLS, formatWorkflow, guideName, readWorkflow, resolveWorkflow, writeWorkflow, type Workflow } from './workflow.js';
 import { SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, ScanResult } from './types.js';
 
@@ -54,8 +55,16 @@ interface Ctx {
 }
 
 function context(): Ctx {
-  const cfg = loadConfig(process.cwd(), {});
-  const { sr, where, plugins } = loadStack(cfg);
+  let cfg = loadConfig(process.cwd(), {});
+  let st: ReturnType<typeof loadStack>;
+  try { st = loadStack(cfg); } catch (e) {
+    // a broken workflow must not lock you out of the builder that fixes it
+    if (cfg.stack !== 'workflow' || !(e instanceof SetupError)) throw e;
+    p.log.warn(`${e.message}\nShowing your installed setup instead; fix it under Build a workflow.`);
+    cfg = { ...cfg, stack: 'installed' };
+    st = loadStack(cfg);
+  }
+  const { sr, where, plugins } = st;
   const owners = sr.skills.filter((s) => !s.manualOnly).map((s) => s.name);
   if (!owners.length) throw new SetupError('Nothing to test: every skill is manual-only.');
   const withCases = new Set(owners.filter((n) => loadCases(path.resolve(CASES_ROOT), n).length));
@@ -185,12 +194,13 @@ async function pluginsFlow(c: Ctx): Promise<void> {
 
 /** Steps one at a time: clack has no reorder widget, so the order is the order you pick them in. */
 async function pickSteps(names: string[]): Promise<string[] | null> {
+  if (names.length < 2) { p.log.warn('Pick plugins or skills with at least two skills between them first.'); return null; }
   const steps: string[] = [];
   for (;;) {
     const left = names.filter((n) => !steps.includes(n));
     const v = await p.select({
       message: `Step ${steps.length + 1}${steps.length ? ` (so far: ${steps.join(' -> ')})` : ''}`,
-      options: [...(steps.length >= 2 || (steps.length && !left.length) ? [{ value: '', label: 'Done' }] : []), ...left.map((n) => ({ value: n, label: n }))],
+      options: [...(steps.length >= 2 ? [{ value: '', label: 'Done' }] : []), ...left.map((n) => ({ value: n, label: n }))],
       maxItems: 12,
     });
     if (cancelled(v)) return null;
@@ -205,22 +215,32 @@ async function pickStack(i: Installed, w?: Workflow): Promise<{ plugins: string[
   const plugins = await p.multiselect({
     message: 'Plugins in this workflow (the team gets these turned on)',
     options: i.plugins.map((x) => ({ value: x.id, label: x.name, hint: [`${x.skills.length} skills`, ...x.hooks, x.enabled ? '' : 'off for you'].filter(Boolean).join(', ') })),
-    initialValues: w ? w.plugins : i.plugins.filter((x) => x.enabled).map((x) => x.id), required: false,
+    // a workflow may name a plugin by name or by id
+    initialValues: w ? i.plugins.filter((x) => w.plugins.includes(x.id) || w.plugins.includes(x.name)).map((x) => x.id)
+      : i.plugins.filter((x) => x.enabled).map((x) => x.id), required: false,
   });
   if (cancelled(plugins)) return null;
-  const own = [...i.project, ...i.personal].filter((s) => !w?.forks?.[s.name]);
+  const forks = Object.keys(w?.forks ?? {});
+  const guide = w ? guideName(w) : '';
+  const local = readSkills(path.resolve(WORKFLOW_SKILLS));
+  const own = [...local, ...i.project, ...i.personal]
+    .filter((s, k, all) => !forks.includes(s.name) && s.name !== guide && all.findIndex((x) => x.name === s.name) === k);
   if (!own.length) return { plugins, skills: w?.skills ?? [] };
   const skills = await p.multiselect({
     message: 'Your own skills in this workflow (personal ones are copied into the project on export)',
-    options: own.map((s) => ({ value: s.name, label: s.name, hint: i.personal.includes(s) ? 'personal' : 'project' })),
+    options: own.map((s) => ({ value: s.name, label: s.name, hint: local.includes(s) ? 'workflow' : i.personal.includes(s) ? 'personal' : 'project' })),
     initialValues: w?.skills.filter((n) => own.some((s) => s.name === n)) ?? [], required: false,
   });
   if (cancelled(skills)) return null;
-  return { plugins, skills: [...skills, ...Object.keys(w?.forks ?? {})] };
+  return { plugins, skills: [...skills, ...forks] };
 }
 
-const stackNames = (i: Installed, plugins: string[], skills: string[]) =>
-  [...i.plugins.filter((x) => plugins.includes(x.id)).flatMap((x) => x.skills.filter((s) => !s.manualOnly).map((s) => s.name)), ...skills];
+/** Skills a step can be: the plugins' (minus forked originals) and the workflow's own. */
+const stackNames = (i: Installed, w: Pick<Workflow, 'plugins' | 'skills' | 'forks'>) => {
+  const replaced = Object.values(w.forks ?? {});
+  return [...i.plugins.filter((x) => w.plugins.includes(x.id) || w.plugins.includes(x.name))
+    .flatMap((x) => x.skills.filter((s) => !s.manualOnly && !replaced.includes(s.name)).map((s) => s.name)), ...w.skills];
+};
 
 async function newWorkflow(i: Installed): Promise<Workflow | null> {
   const name = await p.text({ message: 'Workflow name (kebab-case, e.g. swe, frontend, data)', validate: (x) => (/^[a-z0-9][a-z0-9-]*$/.test(x ?? '') ? undefined : 'Use lower-case letters, digits and hyphens') });
@@ -229,7 +249,7 @@ async function newWorkflow(i: Installed): Promise<Workflow | null> {
   if (cancelled(description)) return null;
   const st = await pickStack(i);
   if (!st) return null;
-  const steps = await pickSteps(stackNames(i, st.plugins, st.skills));
+  const steps = await pickSteps(stackNames(i, st));
   if (!steps) return null;
   return { name, description: description || `The ${name} workflow.`, ...st, steps };
 }
@@ -258,7 +278,7 @@ async function workflowFlow(): Promise<void> {
     });
     if (cancelled(a) || a === 'back') return;
     if (a === 'steps') {
-      const steps = await pickSteps(stackNames(i, w.plugins, w.skills));
+      const steps = await pickSteps(stackNames(i, w));
       if (steps) writeWorkflow(w = { ...w, steps });
     } else if (a === 'stack') {
       const st = await pickStack(i, w);
@@ -266,7 +286,7 @@ async function workflowFlow(): Promise<void> {
     } else if (a === 'fork') {
       const skill = await p.select({ message: 'Customize which skill?', options: forkable.map((s) => ({ value: s, label: s })) });
       if (cancelled(skill)) continue;
-      const as = await p.text({ message: 'Name for your copy', initialValue: skill.slice(skill.indexOf(':') + 1),
+      const as = await p.text({ message: 'Name for your copy', initialValue: `${w.name}-${skill.slice(skill.indexOf(':') + 1)}`,
         validate: (x) => (/^[a-z0-9][a-z0-9-]*$/.test(x ?? '') ? undefined : 'kebab-case') });
       if (cancelled(as)) continue;
       if (await step('Customize', () => workflowFork(skill, { as }))) {
