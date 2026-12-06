@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig } from '../src/cli.js';
+import { DEFAULT_CONFIG } from '../src/types.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sc-cli-'));
+
+test('defaults when no file and no flags', () => {
+  assert.deepEqual(loadConfig(tmp(), {}), DEFAULT_CONFIG);
+});
+
+test('default < file < flag, thresholds merged by key', () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'stackcheck.config.json'),
+    JSON.stringify({ runs: 5, model: 'opus', thresholds: { triggerDrop: 0.4 } }));
+  const c = loadConfig(d, { runs: 9, maxCostUsd: undefined, thresholds: { dormantSolo: 0.1 } });
+  assert.equal(c.runs, 9);
+  assert.equal(c.model, 'opus');
+  assert.equal(c.judgeModel, DEFAULT_CONFIG.judgeModel);
+  assert.deepEqual(c.thresholds, { ...DEFAULT_CONFIG.thresholds, triggerDrop: 0.4, dormantSolo: 0.1 });
+});

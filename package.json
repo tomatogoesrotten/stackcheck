@@ -1,0 +1,29 @@
+{
+  "name": "stackcheck",
+  "version": "0.1.0",
+  "description": "Integration tests for agent skill stacks: find skills that silently lose work to a neighbour",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "stackcheck": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "test": "tsc && node --test dist/test/*.test.js"
+  },
+  "dependencies": {
+    "commander": "^14.0.3",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3"
+  }
+}

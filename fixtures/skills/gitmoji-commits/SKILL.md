@@ -1,6 +1,6 @@
 ---
 name: gitmoji-commits
-description: Writes git commit messages for any code change, rename, fix or refactor. Use whenever the user asks for a commit message, wants to commit, or describes a change for git.
+description: Writes git commit messages. Use whenever the user asks for a commit message, wants to commit, or describes a code change such as a rename, fix, refactor or new feature and needs it written up for git.
 ---
 
 # Gitmoji commits
