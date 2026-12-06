@@ -61,7 +61,8 @@ export function readPlugin(dir: string, id: string, version: string, enabled: bo
   const events = new Set<string>();
   const addEvents = (h: unknown) => {
     const obj = (h as { hooks?: unknown })?.hooks ?? h;
-    if (obj && typeof obj === 'object') for (const k of Object.keys(obj)) if (/^[A-Z]/.test(k)) events.add(k);
+    // an event with no hooks listed does nothing
+    if (obj && typeof obj === 'object') for (const [k, v] of Object.entries(obj)) if (/^[A-Z]/.test(k) && (!Array.isArray(v) || v.length)) events.add(k);
   };
   addEvents(readJson(at('hooks/hooks.json')));
   if (manifest.hooks && typeof manifest.hooks === 'object' && !Array.isArray(manifest.hooks)) addEvents(manifest.hooks);
@@ -79,12 +80,19 @@ export function discover(cwd = process.cwd(), home = claudeDir(), projectSkills 
   const installed = readJson(path.join(home, 'plugins', 'installed_plugins.json'))?.plugins ?? {};
   const enabled = enabledPlugins(home, cwd);
   const plugins: StackPlugin[] = [];
+  // Windows paths compare case-insensitively
+  const same = (a: string, b: string) => process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
   for (const [id, entries] of Object.entries(installed)) {
+    type Entry = { scope?: string; projectPath?: string; installPath?: string; version?: string };
+    const all = (Array.isArray(entries) ? entries : [entries]).filter((x): x is Entry => Boolean(x) && typeof x === 'object');
     // a plugin installed for another project is not part of this one
-    const e = (entries as { scope?: string; projectPath?: string; installPath?: string; version?: string }[])
-      .find((x) => x.scope === 'user' || !x.projectPath || path.resolve(x.projectPath) === path.resolve(cwd));
+    const e = all.find((x) => x.scope === 'user' || !x.projectPath || same(x.projectPath, cwd));
     if (!e?.installPath || !fs.existsSync(e.installPath)) continue;
-    plugins.push(readPlugin(e.installPath, id, e.version ?? 'unknown', enabled[id] === true));
+    try {
+      plugins.push(readPlugin(e.installPath, id, e.version ?? 'unknown', enabled[id] === true));
+    } catch (err) { // one broken plugin folder should not hide the rest
+      console.warn(`warning: could not read plugin ${id} at ${e.installPath}: ${(err as Error).message}`);
+    }
   }
   plugins.sort((a, b) => (a.id < b.id ? -1 : 1));
   const personalDir = path.join(home, 'skills'), projectDir = path.resolve(cwd, projectSkills);
@@ -113,8 +121,8 @@ export function formatStack(i: Installed, sr: ScanResult | null): string {
   const names = (s: Skill[]) => (s.length ? s.map((x) => x.name).join(', ') : 'none');
   lines.push('', `Personal skills (${i.personalDir}): ${names(i.personal)}`, `Project skills (${i.projectDir}): ${names(i.project)}`);
   const ctx = on.filter((p) => p.hooks.some((h) => CONTEXT_EVENTS.includes(h)));
-  if (ctx.length) lines.push('', `Plugins that add instructions at session start or on every prompt: ${ctx.map((p) => p.name).join(', ')}.`,
-    'Their instructions apply to every skill, so they can override what a skill says.');
+  if (ctx.length) lines.push('', `Plugins with hooks that can add instructions at session start or on every prompt: ${ctx.map((p) => p.name).join(', ')}.`,
+    'Whatever they add reaches every skill, so it can override what a skill says.');
   if (sr) {
     const invocable = stackSkills(i).filter((s) => !s.manualOnly).length;
     lines.push('', `Skill listing: ${invocable} skills the model can pick, ${sr.listingChars} chars of about ${LISTING_BUDGET}`

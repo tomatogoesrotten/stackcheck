@@ -65,7 +65,7 @@ export function readSkill(dir: string, plugin?: string): Skill {
 
 /** Every `<root>/<dir>/SKILL.md`, sorted by folder name; [] when there are none. */
 export function readSkills(root: string, plugin?: string): Skill[] {
-  if (!fs.existsSync(root)) return [];
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) return [];
   return fs.readdirSync(root, { withFileTypes: true })
     .filter(e => fs.existsSync(path.join(root, e.name, 'SKILL.md'))) // a junction or symlink counts too
     .map(e => e.name).sort().map(d => readSkill(path.join(root, d), plugin));

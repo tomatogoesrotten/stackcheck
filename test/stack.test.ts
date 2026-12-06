@@ -16,7 +16,7 @@ const skill = (dir: string, name: string, desc = `does ${name}`) => write(path.j
 function world() {
   const home = tmp(), cwd = tmp();
   const alpha = path.join(home, 'plugins', 'cache', 'mk', 'alpha', '1.0.0');
-  write(path.join(alpha, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'alpha', hooks: { SessionStart: [] } }));
+  write(path.join(alpha, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'alpha', hooks: { SessionStart: [{ hooks: [] }], Stop: [] } }));
   skill(path.join(alpha, 'skills'), 'plan');
   skill(path.join(alpha, 'skills'), 'review');
   write(path.join(alpha, 'commands', 'go.md'), '---\ndescription: go\n---\n');
@@ -24,7 +24,7 @@ function world() {
   const beta = path.join(home, 'plugins', 'cache', 'mk', 'beta', '2.0.0');
   write(path.join(beta, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'beta', skills: ['./extra/one'] }));
   skill(path.join(beta, 'extra'), 'one');
-  write(path.join(beta, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: [] } }));
+  write(path.join(beta, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [] }] } }));
   const other = path.join(home, 'plugins', 'cache', 'mk', 'other', '1.0.0');
   skill(path.join(other, 'skills'), 'x');
   write(path.join(home, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
@@ -32,6 +32,7 @@ function world() {
     'beta@mk': [{ scope: 'user', installPath: beta, version: '2.0.0' }],
     'other@mk': [{ scope: 'project', projectPath: path.join(cwd, 'elsewhere'), installPath: other, version: '1.0.0' }],
     'gone@mk': [{ scope: 'user', installPath: path.join(home, 'missing'), version: '1' }],
+    'v1@mk': { scope: 'user', installPath: path.join(home, 'missing') }, 'null@mk': [null],
   } }));
   write(path.join(home, 'settings.json'), JSON.stringify({ enabledPlugins: { 'alpha@mk': true, 'beta@mk': true } }));
   write(path.join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'beta@mk': false } }));
@@ -65,7 +66,7 @@ test('formatStack names the plugins that add instructions and the listing size',
   assert.match(out, /alpha@mk 1\.0\.0 {2}2 skills, 1 command, 1 agent, hooks: SessionStart {2}\[adds instructions\]/);
   assert.match(out, /off: beta/);
   assert.match(out, /Personal skills .*: mine/);
-  assert.match(out, /Plugins that add instructions .*: alpha\./);
+  assert.match(out, /Plugins with hooks that can add instructions .*: alpha\./);
   assert.match(out, /Skill listing: 4 skills/);
 });
 
