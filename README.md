@@ -94,8 +94,13 @@ output, CI), `stackcheck` with no command prints the help instead.
 
 ## Walkthrough: test your own skills
 
-The commands below assume your skills are in `.claude/skills/<name>/SKILL.md`. If they are somewhere else, add
-`--skills <dir>` to every command, or set `skillsDir` once in [stackcheck.config.json](#configuration).
+By default stackcheck tests **your whole setup**: every enabled plugin (copied into the test, hooks included), your
+personal skills and the project's `.claude/skills`. Plugin skills are named the way Claude Code lists them,
+`<plugin>:<skill>`, for example `superpowers:test-driven-development`. A setup has dozens of skills, so you pick the
+ones to test: `init` needs `--skill`, and `run` tests the skills that have cases.
+
+To test one skills folder on its own instead (no plugins), add `--skills <dir>` to every command, or set `skillsDir`
+once in [stackcheck.config.json](#configuration). That is the `folder` stack.
 
 ### 0. See your whole setup (free)
 
@@ -132,11 +137,12 @@ Fix any name clash before going on; `init` and `run` refuse to start while one e
 ### 2. Write test cases (one model call per skill)
 
 ```
-stackcheck init --dry-run    # which skills would get cases
-stackcheck init
+stackcheck init --skill superpowers:test-driven-development archify   # your setup: pick skills
+stackcheck init --skills .claude/skills                               # a folder: every skill without cases
 ```
 
-For each skill without cases, Claude reads its `SKILL.md` and writes 3 test cases to `stackcheck/cases/<skill>/`.
+For each skill without cases, Claude reads its `SKILL.md` and writes 3 test cases to `stackcheck/cases/<skill>/`
+(`stackcheck/cases/<plugin>__<skill>/` for a plugin skill).
 Skills marked `disable-model-invocation: true` are skipped, because the model can never fire them on its own.
 
 **Read the cases before you trust a verdict.** A case whose request does not really need the skill makes that skill
@@ -160,7 +166,12 @@ stackcheck run --max-cost-usd 5
 
 `--max-cost-usd` is required. It is a hard limit: once the runs reach it, stackcheck stops, reports what it has, and
 marks the result as partial. On a subscription plan the dollar figure is notional and measures quota used. A run of
-3 skills takes about 90 seconds and about $1.30 on Sonnet.
+3 skills takes about 90 seconds and about $1.30 on Sonnet. With a whole setup loaded each run costs more: in our test
+setup (8 plugins, 4 of them with session hooks) a run was about $0.07 and 40 seconds, against $0.03 and 6 seconds
+for the skill alone. `--dry-run` uses those figures.
+
+For a plugin skill, the solo arm loads only its own plugin, hooks included, because that is how its author ships it.
+A skill that wins alone but loses in the stack is losing to another plugin's skill or to another plugin's hooks.
 
 When it finishes, stackcheck prints the results table and writes:
 
@@ -170,7 +181,8 @@ When it finishes, stackcheck prints the results table and writes:
 - `stackcheck.lock.json`: the verdicts, plus a hash of each skill and the Claude Code version they were measured on.
 
 To test only some skills, add `--skill <name> <name>`. The other skills are still loaded in the stack arm, so you
-still see interference from them. A partial run like this does not update the lockfile.
+still see interference from them. A partial run like this does not update the lockfile. On your whole setup the
+lockfile also records each plugin's version, and `stackcheck check` reports a plugin update as a reason to re-run.
 
 See [Reading the results](#reading-the-results) for what the numbers mean.
 
@@ -199,6 +211,9 @@ Your installed skills and settings change **only** with `--apply`. It writes the
 into the two `SKILL.md` files, or the hook into `.claude/settings.json` and `.claude/hooks/`. `fix --verify --apply`
 does both steps at once. It applies nothing if no fix verified. A third option, removing the rival skill, is listed
 but not tested.
+
+When the skill or its rival ships in a plugin, the description rewrite is drafted but not tested or applied: the next
+plugin update would overwrite the edit. The guard hook still works, because it lives in your project.
 
 After applying a fix, run `stackcheck run` again to confirm and to refresh the lockfile.
 
@@ -315,6 +330,7 @@ Every option can be set in `stackcheck.config.json` in your project root. Comman
 
 ```json
 {
+  "stack": "installed",
   "skillsDir": ".claude/skills",
   "model": "sonnet",
   "judgeModel": "haiku",
@@ -332,7 +348,8 @@ The values shown are the defaults, except `maxCostUsd` and `instructions`, which
 
 | Flag | Config key | Default | What it does |
 |---|---|---|---|
-| `--skills <dir>` | `skillsDir` | `.claude/skills` | Folder holding `<name>/SKILL.md` |
+| `--stack <kind>` | `stack` | `installed` | `installed`: plugins, personal and project skills. `folder`: only `skillsDir` |
+| `--skills <dir>` | `skillsDir` | `.claude/skills` | The project skills folder. Setting it (flag or file) switches to the `folder` stack unless `stack` is set |
 | `--skill <name...>` | | all | Test only these skills; the rest stay loaded |
 | `--model <model>` | `model` | `sonnet` | Model that runs the cases and writes cases and fixes |
 | `--judge-model <model>` | `judgeModel` | `haiku` | Model that applies `llm` graders |

@@ -6,6 +6,7 @@ import { formatBeforeAfter } from './report.js';
 import { runArm, type RunConfig } from './run.js';
 import { generate } from './runner.js';
 import { MAX_DESCRIPTION, SetupError } from './types.js';
+import type { StackPlugin } from './stack.js';
 import type { Analysis, ArmStats, Case, Exec, FixDraft, Skill, Thresholds } from './types.js';
 
 export { setDescription };
@@ -84,15 +85,18 @@ export async function draftFix(exec: Exec, owner: Skill, rival: Skill, model: st
   fs.rmSync(fixDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(fixDir, 'hooks'), { recursive: true });
   fs.writeFileSync(path.join(fixDir, 'fix.json'), JSON.stringify(draft, null, 2) + '\n');
-  fs.writeFileSync(path.join(fixDir, `${owner.name}.description.patch`), singleHunkPatch(relMd(owner), ownerMd, setDescription(ownerMd, output.ownerDescription)));
-  fs.writeFileSync(path.join(fixDir, `${rival.name}.description.patch`), singleHunkPatch(relMd(rival), rivalMd, setDescription(rivalMd, output.rivalDescription)));
+  // a plugin skill is not patched: the next plugin update would undo it
+  if (!owner.plugin && !rival.plugin) {
+    fs.writeFileSync(path.join(fixDir, `${owner.name}.description.patch`), singleHunkPatch(relMd(owner), ownerMd, setDescription(ownerMd, output.ownerDescription)));
+    fs.writeFileSync(path.join(fixDir, `${rival.name}.description.patch`), singleHunkPatch(relMd(rival), rivalMd, setDescription(rivalMd, output.rivalDescription)));
+  }
   for (const f of guardFiles({ [rival.name]: output.denyReason }, 'project')) fs.writeFileSync(path.join(fixDir, f.path), f.content);
   return { draft, costUsd };
 }
 
 /** Description rewrite first, guard hook second; stops at the first fix that verifies. Runs only in buildDir. */
 export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg: RunConfig, skills: Skill[], cases: Case[],
-  outDir: string, buildDir: string): Promise<{ verified: FixDraft['verified']; partial: boolean; text: string }> {
+  outDir: string, buildDir: string, plugins: StackPlugin[] = []): Promise<{ verified: FixDraft['verified']; partial: boolean; text: string }> {
   const t = cfg.thresholds;
   const ownerPrev = prev.skills.find((s) => s.name === draft.owner);
   if (!ownerPrev?.solo) throw new SetupError(`The last run has no solo numbers for ${draft.owner}; run \`stackcheck run\` first.`);
@@ -104,22 +108,27 @@ export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg
   const lines = [`Solo baseline for ${draft.owner}: trigger ${ownerPrev.solo.triggerRate.toFixed(2)}, fidelity ${ownerPrev.solo.fidelity?.toFixed(2) ?? '-'}`, ''];
   let budget = cfg.maxCostUsd;
 
-  const d = await runArm(exec, cfg, 'verify-desc', path.join(buildDir, 'verify-desc'), skills, [...ownerCases, ...rivalCases], outDir, budget,
-    { descriptions: { [draft.owner]: draft.ownerDescription, [draft.rival]: draft.rivalDescription } });
-  budget -= d.costUsd;
-  const ownerAfter = armStats(of(d.facts, draft.owner));
-  const rivalAfter = rivalCases.length ? armStats(of(d.facts, draft.rival)) : null;
-  const descOk = !d.partial && isVerified('description', ownerPrev.solo, ownerAfter, rivalPrev, rivalAfter, t);
-  lines.push('Description rewrite (stack arm):', formatBeforeAfter([
-    { label: draft.owner, before: ownerPrev.stack, after: ownerAfter },
-    { label: draft.rival, before: rivalPrev, after: rivalAfter, note: rivalCases.length ? undefined : 'no cases, rival not checked' },
-  ]), `-> ${descOk ? 'verified' : 'not verified'}`, '');
-  if (descOk) return { verified: 'description', partial: false, text: lines.join('\n') };
-  if (d.partial || budget < 0.01) return { verified: null, partial: true, text: [...lines, 'Budget ran out before the guard hook was tested.'].join('\n') };
+  const inPlugin = skills.filter((s) => (s.name === draft.owner || s.name === draft.rival) && s.plugin).map((s) => s.name);
+  if (inPlugin.length) {
+    lines.push(`Description rewrite: not tested, ${inPlugin.join(' and ')} ship${inPlugin.length === 1 ? 's' : ''} in a plugin and a plugin update would undo the edit.`, '');
+  } else {
+    const d = await runArm(exec, cfg, 'verify-desc', path.join(buildDir, 'verify-desc'), skills, [...ownerCases, ...rivalCases], outDir, budget,
+      { descriptions: { [draft.owner]: draft.ownerDescription, [draft.rival]: draft.rivalDescription }, plugins });
+    budget -= d.costUsd;
+    const ownerAfter = armStats(of(d.facts, draft.owner));
+    const rivalAfter = rivalCases.length ? armStats(of(d.facts, draft.rival)) : null;
+    const descOk = !d.partial && isVerified('description', ownerPrev.solo, ownerAfter, rivalPrev, rivalAfter, t);
+    lines.push('Description rewrite (stack arm):', formatBeforeAfter([
+      { label: draft.owner, before: ownerPrev.stack, after: ownerAfter },
+      { label: draft.rival, before: rivalPrev, after: rivalAfter, note: rivalCases.length ? undefined : 'no cases, rival not checked' },
+    ]), `-> ${descOk ? 'verified' : 'not verified'}`, '');
+    if (descOk) return { verified: 'description', partial: false, text: lines.join('\n') };
+    if (d.partial || budget < 0.01) return { verified: null, partial: true, text: [...lines, 'Budget ran out before the guard hook was tested.'].join('\n') };
+  }
   if (cfg.harness === 'codex') return { verified: null, partial: false, text: [...lines, 'Guard hook not tested: it is a Claude Code PreToolUse hook, Codex has no equivalent.'].join('\n') };
 
   const h = await runArm(exec, cfg, 'verify-hook', path.join(buildDir, 'verify-hook'), skills, ownerCases, outDir, budget,
-    { pins: { [draft.rival]: draft.denyReason } });
+    { pins: { [draft.rival]: draft.denyReason }, plugins });
   const hookAfter = armStats(of(h.facts, draft.owner));
   const hookOk = !h.partial && isVerified('hook', ownerPrev.solo, hookAfter, null, null, t);
   lines.push('Guard hook (stack arm, owner cases):', formatBeforeAfter([
@@ -132,6 +141,9 @@ export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg
 /** Only with --apply: write the verified fix into the project. Refuses when either skill changed since the draft. */
 export function applyFix(draft: FixDraft, skills: Skill[], projectRoot: string): string[] {
   if (!draft.verified) throw new SetupError(`No verified fix for ${draft.owner}. Run \`stackcheck fix ${draft.owner} --verify\` first.`);
+  if (draft.verified === 'description' && skills.some((s) => (s.name === draft.owner || s.name === draft.rival) && s.plugin)) {
+    throw new SetupError('A description fix cannot be applied to a plugin skill: the next plugin update would undo it.');
+  }
   const byName = (n: string) => skills.find((s) => s.name === n);
   for (const n of [draft.owner, draft.rival]) {
     if (byName(n)?.hash !== draft.hashes[n]) throw new SetupError(`${n} changed since the fix was drafted. Run \`stackcheck fix ${draft.owner}\` again.`);

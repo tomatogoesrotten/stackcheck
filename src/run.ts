@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildPlugin, instructionsBlock } from './build.js';
+import { buildPlugin, fileKey, instructionsBlock } from './build.js';
 import { claudeJudge, codexModel, execCodex, runCodexEval } from './codex.js';
 import { runEval, validatePlugin } from './runner.js';
 import { armStats, needsSolo, toFacts } from './analyze.js';
+import type { StackPlugin } from './stack.js';
 import type { Case, Config, Exec, RivalPair, RunFacts, Skill } from './types.js';
 
 export type RunConfig = Config & { maxCostUsd: number };
@@ -22,14 +23,19 @@ export function soloOrder(owners: string[], rivals: RivalPair[]): string[] {
   return [...order];
 }
 
-/** Build one plugin, validate it, run the eval with the given budget and return the run facts. */
+/**
+ * Build one plugin, validate it, run the eval with the given budget and return the run facts.
+ * skills: the folder, personal and project skills to copy in; plugin skills arrive with opts.plugins.
+ */
 export async function runArm(
   exec: Exec, cfg: Config, label: string, pluginDir: string, skills: Skill[], cases: Case[], outDir: string,
   budgetUsd: number, opts?: Parameters<typeof buildPlugin>[3],
 ): Promise<ArmOutcome> {
   const instructions = cfg.instructions
     ? instructionsBlock(path.basename(cfg.instructions), fs.readFileSync(cfg.instructions, 'utf8')) : undefined;
-  buildPlugin(pluginDir, skills, cases, { ...opts, instructions });
+  const own = skills.filter((s) => !s.plugin);
+  const names = [...own, ...(opts?.plugins ?? []).flatMap((p) => p.skills)].map((s) => s.name);
+  buildPlugin(pluginDir, own, cases, { ...opts, instructions });
   fs.mkdirSync(outDir, { recursive: true });
   if (cfg.harness === 'codex') {
     const { result, budgetHit } = await runCodexEval({
@@ -38,7 +44,7 @@ export async function runArm(
       instructions: cfg.instructions ? fs.readFileSync(cfg.instructions, 'utf8') : undefined,
     });
     fs.writeFileSync(path.join(outDir, `${label}.json`), JSON.stringify(result, null, 2) + '\n');
-    return { facts: toFacts(result, cases, skills.map((s) => s.name)), costUsd: result.costUsd, partial: budgetHit, claudeVersion: result.claudeVersion };
+    return { facts: toFacts(result, cases, names), costUsd: result.costUsd, partial: budgetHit, claudeVersion: result.claudeVersion };
   }
   await validatePlugin(exec, pluginDir);
   const { result, budgetHit } = await runEval(exec, {
@@ -46,18 +52,21 @@ export async function runArm(
     judgeModel: cfg.judgeModel, allowTools: cfg.allowTools, maxCostUsd: budgetUsd, concurrency: cfg.concurrency,
   });
   return {
-    facts: toFacts(result, cases, skills.map((s) => s.name)),
+    facts: toFacts(result, cases, names),
     costUsd: result.costUsd, partial: budgetHit || result.partial, claudeVersion: result.claudeVersion,
   };
 }
 
-/** Stack arm on every skill, then a solo arm for each owner that lost anything, sharing one budget. */
+/**
+ * Stack arm on every skill, then a solo arm for each owner that lost anything, sharing one budget.
+ * A plugin skill's solo arm is its own plugin, hooks included: that is how its author ships it.
+ */
 export async function runArms(
   exec: Exec, cfg: RunConfig, skills: Skill[], cases: Case[], outDir: string, buildDir: string,
-  rivals: RivalPair[] = [], onArm?: (msg: string) => void,
+  rivals: RivalPair[] = [], onArm?: (msg: string) => void, plugins: StackPlugin[] = [],
 ): Promise<ArmResults> {
-  onArm?.(`Stack arm: ${cases.length * cfg.runs} runs with all ${skills.length} skills loaded`);
-  const full = await runArm(exec, cfg, 'full', path.join(buildDir, 'full'), skills, cases, outDir, cfg.maxCostUsd);
+  onArm?.(`Stack arm: ${cases.length * cfg.runs} runs with all ${skills.length} skills${plugins.length ? ` and ${plugins.length} plugins` : ''} loaded`);
+  const full = await runArm(exec, cfg, 'full', path.join(buildDir, 'full'), skills, cases, outDir, cfg.maxCostUsd, { plugins });
   const out: ArmResults = { stack: full.facts, solo: {}, costUsd: full.costUsd, partial: full.partial, claudeVersion: full.claudeVersion };
   const owners = [...new Set(cases.map((c) => c.owner))];
   for (const owner of soloOrder(owners, rivals)) {
@@ -65,9 +74,10 @@ export async function runArms(
     const remaining = cfg.maxCostUsd - out.costUsd;
     if (out.partial || remaining < 0.01) { out.partial = true; break; }
     const skill = skills.find((s) => s.name === owner)!;
-    onArm?.(`Solo arm: ${owner} alone, ${cases.filter((c) => c.owner === owner).length * cfg.runs} runs`);
-    const arm = await runArm(exec, cfg, `solo-${owner}`, path.join(buildDir, 'solo', owner), [skill],
-      cases.filter((c) => c.owner === owner), outDir, remaining);
+    const home = skill.plugin ? plugins.find((p) => p.name === skill.plugin) : undefined;
+    onArm?.(`Solo arm: ${owner} ${home ? `with only the ${home.name} plugin` : 'alone'}, ${cases.filter((c) => c.owner === owner).length * cfg.runs} runs`);
+    const arm = await runArm(exec, cfg, `solo-${fileKey(owner)}`, path.join(buildDir, 'solo', fileKey(owner)), home ? [] : [skill],
+      cases.filter((c) => c.owner === owner), outDir, remaining, { plugins: home ? [home] : [] });
     out.solo[owner] = arm.facts;
     out.costUsd += arm.costUsd;
     out.partial ||= arm.partial;

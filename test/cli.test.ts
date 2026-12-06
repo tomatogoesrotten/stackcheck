@@ -22,3 +22,14 @@ test('default < file < flag, thresholds merged by key', () => {
   assert.equal(c.judgeModel, DEFAULT_CONFIG.judgeModel);
   assert.deepEqual(c.thresholds, { ...DEFAULT_CONFIG.thresholds, triggerDrop: 0.4, dormantSolo: 0.1 });
 });
+
+test('stack: installed by default, folder when a skills folder is named, codex needs a folder', () => {
+  assert.equal(loadConfig(tmp(), {}).stack, 'installed');
+  assert.equal(loadConfig(tmp(), { skillsDir: 'x' }).stack, 'folder');
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'stackcheck.config.json'), JSON.stringify({ skillsDir: 'x' }));
+  assert.equal(loadConfig(d, {}).stack, 'folder');
+  assert.equal(loadConfig(d, { stack: 'installed' }).stack, 'installed');
+  assert.throws(() => loadConfig(tmp(), { harness: 'codex' }), /Codex harness tests a skills folder/);
+  assert.throws(() => loadConfig(tmp(), { stack: 'x' as never }), /Unknown stack/);
+});

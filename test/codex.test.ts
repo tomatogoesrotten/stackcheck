@@ -139,8 +139,8 @@ test('runCodexEval end to end with a fake codex', async () => {
   assert.match(seen[0]!.stdin!, /^Write me a commit message/);
   const f = toFacts(result, cases, skills.map((s) => s.name));
   assert.equal(f.length, 2);
-  assert.deepEqual({ ...f[0], reply: undefined }, { owner: 'commit-style', caseName: 'rename', error: null, ownerFired: false,
-    rivalsFired: ['gitmoji-commits'], otherFired: false, reqPassed: 0, reqTotal: 2, graderThrew: [], reply: undefined });
+  assert.deepEqual({ ...f[0], reply: undefined, costUsd: undefined }, { owner: 'commit-style', caseName: 'rename', error: null, ownerFired: false,
+    rivalsFired: ['gitmoji-commits'], otherFired: false, reqPassed: 0, reqTotal: 2, graderThrew: [], reply: undefined, costUsd: undefined });
   assert.match(f[0]!.reply!, /Rename getUser/);
   assert.ok(Math.abs(result.costUsd - 2 * (10000 * 1.25e-6 + 100 * 10e-6 + 0.001)) < 1e-9);
 });

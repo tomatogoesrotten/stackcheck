@@ -7,8 +7,9 @@ import {
   CASES_ROOT, LOCK_FILE, checkCommand, fixCommand, initCommand, lastAnalysis, lastRunDir, loadConfig, runCommand,
   type Opts,
 } from './cli.js';
-import { formatScan, scan } from './scan.js';
-import { formatStack, inspect } from './stack.js';
+import { fileKey } from './build.js';
+import { formatScan } from './scan.js';
+import { formatStack, inspect, loadStack } from './stack.js';
 import { SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, ScanResult } from './types.js';
 
@@ -47,20 +48,20 @@ function openFile(file: string): void {
 }
 
 interface Ctx {
-  cfg: Config; sr: ScanResult; owners: string[]; hasCases: (n: string) => boolean;
+  cfg: Config; sr: ScanResult; where: string; owners: string[]; hasCases: (n: string) => boolean;
   last: Analysis | null; report: string | null; fixable: Analysis['skills'];
 }
 
 function context(): Ctx {
   const cfg = loadConfig(process.cwd(), {});
-  const sr = scan(path.resolve(cfg.skillsDir));
+  const { sr, where } = loadStack(cfg);
   const owners = sr.skills.filter((s) => !s.manualOnly).map((s) => s.name);
   if (!owners.length) throw new SetupError('Nothing to test: every skill is manual-only.');
   const withCases = new Set(owners.filter((n) => loadCases(path.resolve(CASES_ROOT), n).length));
   const dir = lastRunDir();
   const last = dir ? lastAnalysis() : null;
   const report = dir && fs.existsSync(path.join(dir, 'report.html')) ? path.join(dir, 'report.html') : null;
-  return { cfg, sr, owners, hasCases: (n) => withCases.has(n), last, report, fixable: last?.skills.filter((s) => s.rival) ?? [] };
+  return { cfg, sr, where, owners, hasCases: (n) => withCases.has(n), last, report, fixable: last?.skills.filter((s) => s.rival) ?? [] };
 }
 
 async function budget(cfg: Config): Promise<number | null> {
@@ -73,7 +74,8 @@ async function budget(cfg: Config): Promise<number | null> {
 }
 
 async function initFlow(c: Ctx): Promise<void> {
-  const missing = c.owners.filter((n) => !c.hasCases(n));
+  // a folder is usually a handful of skills; a whole setup is dozens, so nothing is preselected there
+  const missing = c.cfg.stack === 'folder' ? c.owners.filter((n) => !c.hasCases(n)) : [];
   const pick = await p.multiselect({
     message: 'Write test cases for which skills? (space to toggle, enter to confirm)',
     options: c.owners.map((n) => ({ value: n, label: n, hint: c.hasCases(n) ? 'has cases' : 'no cases yet' })),
@@ -100,8 +102,8 @@ async function runFlow(c: Ctx): Promise<void> {
     initialValues: ready, required: true,
   });
   if (cancelled(pick)) return;
-  // the lockfile is written only when the whole stack was tested
-  const skill = pick.length === c.owners.length ? undefined : pick;
+  // the lockfile is written only when everything testable was tested (in a whole setup: every skill with cases)
+  const skill = pick.length === (c.cfg.stack === 'folder' ? c.owners : ready).length ? undefined : pick;
   let instructions = c.cfg.instructions;
   if (!instructions && fs.existsSync('CLAUDE.md')) {
     const ok = await p.confirm({ message: 'Give the agent your CLAUDE.md as project instructions in both arms? (saved in stackcheck.config.json)', initialValue: true });
@@ -133,7 +135,7 @@ async function fixFlow(c: Ctx): Promise<void> {
     options: c.fixable.map((s) => ({ value: s.name, label: s.name, hint: `${s.verdict}, loses to ${s.rival}` })),
   });
   if (cancelled(name)) return;
-  const saved = path.join('.stackcheck/fixes', name, 'fix.json');
+  const saved = path.join('.stackcheck/fixes', fileKey(name), 'fix.json');
   const verified = fs.existsSync(saved) ? (JSON.parse(fs.readFileSync(saved, 'utf8')) as FixDraft).verified : null;
   const redraft = verified ? `, replaces the verified ${verified} fix` : '';
   const mode = await p.select({
@@ -161,7 +163,7 @@ async function fixFlow(c: Ctx): Promise<void> {
 
 function menu(c: Ctx) {
   const missing = c.owners.filter((n) => !c.hasCases(n)).length;
-  const suggested = missing === c.owners.length ? 'init' : !c.last ? 'run' : c.fixable.length ? 'fix' : 'run';
+  const suggested = missing === c.owners.length ? (c.cfg.stack === 'folder' ? 'init' : 'stack') : !c.last ? 'run' : c.fixable.length ? 'fix' : 'run';
   return p.select({
     message: 'What do you want to do?',
     initialValue: suggested,
@@ -191,13 +193,13 @@ export async function tui(): Promise<void> {
   let c: Ctx;
   try { c = context(); } catch (e) {
     p.log.error(e instanceof SetupError ? e.message : String(e));
-    p.outro('Run stackcheck from your project root, or set "skillsDir" in stackcheck.config.json.');
+    p.outro('Run stackcheck from your project root. `stackcheck stack` shows what it finds; set "skillsDir" in stackcheck.config.json to test one folder.');
     process.exitCode = 3;
     return;
   }
   const bad = c.last?.skills.filter((s) => s.verdict !== 'healthy').map((s) => `${s.name} ${s.verdict}`) ?? [];
   const last = !c.last ? ', no run yet' : bad.length ? `. Last run: ${bad.join(', ')}` : `. Last run: ${c.last.skills.length} tested, all healthy`;
-  p.log.info(`${c.sr.skills.length} skills in ${c.cfg.skillsDir}, model ${c.cfg.model}${last}`);
+  p.log.info(`${c.sr.skills.length} skills in ${c.where}, model ${c.cfg.model}${last}`);
   for (;;) {
     const choice = await menu(c);
     if (cancelled(choice) || choice === 'quit') break;

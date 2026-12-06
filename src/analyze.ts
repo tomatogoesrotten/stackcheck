@@ -21,7 +21,7 @@ export function toFacts(result: EvalResult, cases: Case[], skillNames: string[])
         if (g.explanation.startsWith('grader threw:')) { graderThrew.push(`${g.name}: ${g.explanation}`); continue; }
         if (g.name === 'fired-other') otherFired = g.passed;
         else if (g.name.startsWith('fired-')) {
-          const s = g.name.slice(6);
+          const s = g.name.slice(6).replace('__', ':'); // fired-<fileKey>
           if (g.passed && skillNames.includes(s)) passed.add(s);
         } else { reqTotal++; if (g.passed) reqPassed++; }
       }
@@ -31,6 +31,8 @@ export function toFacts(result: EvalResult, cases: Case[], skillNames: string[])
         ownerFired: passed.has(c.owner),
         rivalsFired: skillNames.filter((s) => s !== c.owner && passed.has(s)),
         otherFired, reqPassed, reqTotal, graderThrew, ...(reply !== undefined && { reply }),
+        costUsd: run.costUsd, ...(run.turns !== undefined && { turns: run.turns }),
+        ...(run.durationSeconds !== undefined && { seconds: run.durationSeconds }),
       });
     }
   }

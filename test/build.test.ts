@@ -123,3 +123,31 @@ test('buildPlugin instructions go into every case prompt', () => {
   }
   assert.ok(!readFileSync(join(cases[0]!.dir, 'prompt.md'), 'utf8').includes('append_system_prompt'), 'source case untouched');
 });
+
+test('plugin skills: fired grader keeps the plugin prefix optional, fired-other skips loaded plugins', () => {
+  const re = new RegExp(fm(firedGrader('superpowers:brainstorming')).input_match);
+  assert.ok(re.test('{"skill":"superpowers:brainstorming"}'));
+  assert.ok(re.test('{"skill":"brainstorming"}'));
+  assert.ok(!re.test('{"skill":"caveman:brainstorming"}'));
+  const other = new RegExp(fm(firedOtherGrader(['superpowers'])).input_match);
+  assert.ok(other.test('{"skill":"dataviz"}'));
+  assert.ok(!other.test('{"skill":"superpowers:x"}'));
+  assert.ok(!other.test('{"skill":"stack:x"}'));
+  assert.equal(fm(firedOtherGrader()).input_match, String.raw`"skill"\s*:\s*"(?!stack:)[^"]+"`, 'folder mode unchanged');
+});
+
+test('buildPlugin with plugins: vendor copies, plugins list per case, graders for plugin skills', () => {
+  const dir = tmp();
+  const pdir = tmp();
+  const plugin = { id: 'pp@mk', name: 'pp', marketplace: 'mk', version: '1', dir: pdir, enabled: true,
+    skills: [{ ...skill('csv-summary'), name: 'pp:csv-summary', plugin: 'pp' }], commands: [], agents: [], hooks: [] };
+  buildPlugin(dir, [skill('commit-style')], cases, { plugins: [plugin], instructions: 'X' });
+  assert.ok(existsSync(join(dir, 'vendor', 'pp')));
+  const e = join(dir, 'evals', cases[0]!.evalName);
+  const head = parse(/^---\n([\s\S]*?)\n---/.exec(readFileSync(join(e, 'prompt.md'), 'utf8'))![1]!);
+  assert.deepEqual(head.plugins, ['../..', '../../vendor/pp']);
+  assert.equal(head.append_system_prompt, 'X');
+  const g = readdirSync(join(e, 'graders'));
+  assert.ok(g.includes('fired-pp__csv-summary.md') && g.includes('fired-commit-style.md'));
+  assert.ok(!existsSync(join(dir, 'skills', 'csv-summary')), 'plugin skills are not copied into skills/');
+});
