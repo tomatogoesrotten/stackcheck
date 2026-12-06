@@ -65,7 +65,7 @@ goes into that folder.
 
 ## Interactive mode
 
-Run `stackcheck` with no command in a terminal and you get a menu:
+Run `stackcheck tui` (or just `stackcheck`) in a terminal and you get a menu:
 
 ```
 ┌  stackcheck 0.1.0
