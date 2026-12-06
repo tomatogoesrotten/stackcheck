@@ -18,7 +18,7 @@ export type Exec = (args: string[], stdin?: string) => Promise<ExecResult>;
 
 export type Harness = 'claude' | 'codex';
 /** folder: one skills folder (skillsDir). installed: what Claude Code loads here, plugins and their hooks included. */
-export type StackMode = 'folder' | 'installed';
+export type StackMode = 'folder' | 'installed' | 'workflow'; // workflow: the plugins and skills in stackcheck/workflow.json
 export interface Thresholds { dormantSolo: number; triggerDrop: number; fidelityDrop: number; rivalShare: number }
 export interface Config {
   skillsDir: string; model: string; judgeModel: string; runs: number; casesPerSkill: number;

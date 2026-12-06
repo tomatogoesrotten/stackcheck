@@ -63,10 +63,10 @@ export async function runArm(
  */
 export async function runArms(
   exec: Exec, cfg: RunConfig, skills: Skill[], cases: Case[], outDir: string, buildDir: string,
-  rivals: RivalPair[] = [], onArm?: (msg: string) => void, plugins: StackPlugin[] = [],
+  rivals: RivalPair[] = [], onArm?: (msg: string) => void, plugins: StackPlugin[] = [], pins?: Record<string, string>,
 ): Promise<ArmResults> {
   onArm?.(`Stack arm: ${cases.length * cfg.runs} runs with all ${skills.length} skills${plugins.length ? ` and ${plugins.length} plugins` : ''} loaded`);
-  const full = await runArm(exec, cfg, 'full', path.join(buildDir, 'full'), skills, cases, outDir, cfg.maxCostUsd, { plugins });
+  const full = await runArm(exec, cfg, 'full', path.join(buildDir, 'full'), skills, cases, outDir, cfg.maxCostUsd, { plugins, pins });
   const out: ArmResults = { stack: full.facts, solo: {}, costUsd: full.costUsd, partial: full.partial, claudeVersion: full.claudeVersion };
   const owners = [...new Set(cases.map((c) => c.owner))];
   for (const owner of soloOrder(owners, rivals)) {

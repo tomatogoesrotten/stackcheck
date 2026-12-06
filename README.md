@@ -1,7 +1,13 @@
 # stackcheck
 
-Integration tests for Claude Code skill stacks. Stackcheck finds the skills in your skills folder that silently lose
-their work to a neighbour, drafts a fix, and shows whether the fix works.
+Integration tests for Claude Code skill stacks, and a builder for a team's set of skills. Stackcheck:
+
+- **shows your real setup**: every plugin, its skills and hooks, your personal and project skills (`stackcheck stack`)
+- **tests that skills fire and do not fight**, with your plugins and their hooks loaded, and names the skill or plugin
+  that takes another's work (`stackcheck run`), then drafts and verifies a fix (`stackcheck fix`)
+- **measures what each plugin costs** per run and what it does to your other skills (`stackcheck plugins`)
+- **builds a workflow for a role**: pick the plugins, skills and steps, customize a skill, test that each step hands
+  off to the next, and export it into the project so the whole team gets the same tested setup (`stackcheck workflow`)
 
 ```
 $ stackcheck run --max-cost-usd 3
@@ -20,7 +26,8 @@ requirements were met. The task still "passed" every time: the agent wrote a com
 format. Nothing in a normal session tells you this is happening.
 
 **Contents:** [How it works](#how-it-works) · [Install](#install) · [Interactive mode](#interactive-mode) ·
-[Walkthrough](#walkthrough-test-your-own-skills) · [Reading the results](#reading-the-results) ·
+[Walkthrough](#walkthrough-test-your-own-skills) · [Team workflow](#build-a-team-workflow) ·
+[Reading the results](#reading-the-results) ·
 [Test cases](#test-cases) · [Configuration](#configuration) · [Files](#files-stackcheck-writes) ·
 [Troubleshooting](#troubleshooting) · [Limits](#limits)
 
@@ -70,15 +77,18 @@ Run `stackcheck tui` (or just `stackcheck`) in a terminal and you get a menu:
 ```
 ┌  stackcheck 0.1.0
 │
-●  3 skills in fixtures/skills, model sonnet. Last run: commit-style shadowed
+●  45 skills in your Claude Code setup (8 plugins, 1 personal and project skills), model sonnet, no run yet
 │
 ◆  What do you want to do?
+│  ○ Show my Claude Code setup
 │  ○ Scan skills
 │  ○ Write test cases
-│  ○ Run tests
+│  ● Run tests
 │  ○ Open last report
-│  ● Fix a skill (commit-style)
+│  ○ Fix a skill
+│  ○ Measure plugin cost
 │  ○ Check lockfile
+│  ○ Build a workflow
 │  ○ Quit
 └
 ```
@@ -275,6 +285,94 @@ Claude Code was upgraded, or the instructions file changed. Any of those can cha
 It checks the stack the lockfile was written for. A lockfile from your whole setup (`installed`) lists your own
 plugins and personal skills, so it only matches your machine; for CI, test a skills folder or a workflow.
 
+## Build a team workflow
+
+A workflow is a role's stack and its steps: which plugins and skills the team uses, and in what order the skills
+should run. Someone sets it up once, tests it, and exports it into the project; everyone who opens the project gets the
+same tested setup. Newcomers do not need to know which of hundreds of skills to install.
+
+The easiest way is the interactive menu: `stackcheck`, then **Build a workflow**. It walks through the same steps as
+the commands below.
+
+### 1. Pick the steps
+
+```
+stackcheck workflow init --name swe --description "Software engineer: test-first changes, verified before review"   --step superpowers:test-driven-development superpowers:verification-before-completion superpowers:requesting-code-review
+```
+
+This writes `stackcheck/workflow.json`. The plugins default to the ones that own a step; add others (say a style
+plugin every step should follow) with `--plugin <id...>`, and your own skills with `--skill <name...>`. `stackcheck
+workflow` shows it and checks that everything it names is installed.
+
+Stackcheck also writes a **guide skill**, `<name>-workflow`, from the steps: it tells the agent to load each step's
+skill in order. It is tested with the workflow and exported with it.
+
+### 2. Customize a skill (optional)
+
+```
+stackcheck workflow fork superpowers:verification-before-completion --as verify-first
+```
+
+A plugin skill cannot be edited in place: the next plugin update would undo it. `fork` copies it into
+`stackcheck/skills/verify-first/` for you to change, and the workflow uses the copy from then on. In tests, and in the
+project after export, a guard hook blocks the original so the agent loads your copy instead.
+
+### 3. Test the hand-offs
+
+```
+stackcheck workflow test --mine --max-cost-usd 3
+```
+
+For each pair of neighbouring steps, Claude writes hand-off cases (one model call per pair, into
+`stackcheck/handoffs/`): requests that need the first step's job and then the second's, in one session. Each case
+checks that the first skill was loaded before the second. `--mine` runs the same cases again on your own setup with the
+workflow on top, which shows whether your personal plugins get in the way. A real run:
+
+```
+HAND-OFF                                             FIRST  SECOND  IN ORDER  VERDICT            ON YOUR SETUP
+superpowers:test-driven-development -> verify-first  1.00   0.00    0.00      stops-after-first  0.00 neither
+verify-first -> superpowers:requesting-code-review   0.00   0.00    0.00      neither            0.00 neither
+
+On your setup these do worse, so your own plugins or skills get in the way (`stackcheck plugins` shows which):
+  superpowers:test-driven-development -> verify-first (first 1.00 -> 0.00)
+```
+
+The guide skill and test-driven development fired in every run, but the verification step never followed: in a test
+run the agent has no shell, so there was nothing to verify. On a full personal setup (eight plugins; caveman,
+ponytail and security-guidance add their own instructions at session start) test-driven development stopped firing
+altogether.
+
+| Verdict | Meaning |
+|---|---|
+| `hands-off` | The second skill followed the first in at least half the runs |
+| `stops-after-first` | The first skill runs; the second rarely follows |
+| `skips-first` | The agent goes straight to the second skill |
+| `neither` | Neither skill fires |
+| `out-of-order` | Both fire, but not first-then-second |
+| `inconclusive` | Fewer than 3 clean runs |
+
+To test whether the step skills fight each other, test the workflow's stack like any other:
+`stackcheck init --stack workflow --skill <step>...`, then `stackcheck run --stack workflow`. `stackcheck plugins
+--stack workflow` measures the workflow's plugins.
+
+### 4. Export it for the team
+
+```
+stackcheck workflow export            # show what would change
+stackcheck workflow export --apply    # write it
+```
+
+Export writes into the project:
+
+- `.claude/settings.json`: `enabledPlugins` for the workflow's plugins, and `extraKnownMarketplaces` for any that
+  come from a marketplace other than the official one. Your other settings are kept.
+- `.claude/skills/`: the guide skill, your forks, and any personal skills the workflow uses.
+- `.claude/hooks/guard.mjs` and `guard.json`, when a fork replaces a plugin skill.
+
+Commit `.claude/` and `stackcheck/`. When teammates open the project and trust it, Claude Code asks them to install the
+listed plugins. A lockfile from `stackcheck run --stack workflow` describes only the team's stack, so
+`stackcheck check` matches on any machine (or CI runner) that has the team's plugins installed.
+
 ## Reading the results
 
 | Column | Meaning |
@@ -393,7 +491,7 @@ The values shown are the defaults, except `maxCostUsd` and `instructions`, which
 
 | Flag | Config key | Default | What it does |
 |---|---|---|---|
-| `--stack <kind>` | `stack` | `installed` | `installed`: plugins, personal and project skills. `folder`: only `skillsDir` |
+| `--stack <kind>` | `stack` | `installed` | `installed`: plugins, personal and project skills. `workflow`: the plugins and skills in `stackcheck/workflow.json`. `folder`: only `skillsDir` |
 | `--skills <dir>` | `skillsDir` | `.claude/skills` | The project skills folder. Setting it (flag or file) switches to the `folder` stack unless `stack` is set |
 | `--skill <name...>` | | all | Test only these skills; the rest stay loaded |
 | `--model <model>` | `model` | `sonnet` | Model that runs the cases and writes cases and fixes |
@@ -430,8 +528,12 @@ and saves a yes in `stackcheck.config.json` so later `check` and `fix` runs use 
 | `.stackcheck/results/<time>/` | Reports and raw run output | No, add `.stackcheck/` to `.gitignore` |
 | `.stackcheck/build/` | Temporary copies of your skills for each arm | No |
 | `.stackcheck/fixes/<skill>/` | Drafted fixes | No |
+| `stackcheck/workflow.json` | Your workflow: plugins, skills, steps | Yes |
+| `stackcheck/skills/` | The workflow's own skills (customized copies of plugin skills) | Yes |
+| `stackcheck/handoffs/` | Hand-off test cases | Yes |
+| `.stackcheck/workflow/` | The generated guide skill | No |
 
-Stackcheck writes nowhere else, except when you pass `--apply`.
+Stackcheck writes nowhere else, except when you pass `--apply` (to `fix` or `workflow export`).
 
 ## Troubleshooting
 
@@ -441,7 +543,9 @@ Stackcheck writes nowhere else, except when you pass `--apply`.
 | `Claude Code x.y.z is too old` | Run `claude update`. |
 | `No skills found: no <dir>/*/SKILL.md under ...` | Run from your project root, or pass `--skills <dir>`. |
 | `Fix these skill names first` | Two skills share a name, or a name is invalid. Rename one in its `SKILL.md`. |
-| `No cases for: <skill>` | Run `stackcheck init`, or test the others with `--skill`. |
+| `No cases for: <skill>` | Run `stackcheck init --skill <skill>`, or test the others with `--skill`. |
+| `No skill in your setup has test cases yet` | Pick a few skills: `stackcheck init --skill <plugin>:<skill> ...` (`stackcheck scan` lists them). |
+| `stackcheck/workflow.json does not match what is installed` | A plugin or skill it names is missing here. Install it, or edit the workflow. |
 | `--max-cost-usd is required` | Add `--max-cost-usd <usd>`, or set `maxCostUsd` in the config. |
 | `claude plugin eval produced no usable result` | Run `claude plugin eval --help` to check the runner works on your account. The message includes the runner's own output. |
 | A skill is `inconclusive` | Open the report: it lists run errors per skill. Usually the budget ran out (raise `--max-cost-usd`) or a case is broken. |
@@ -455,8 +559,11 @@ Stackcheck writes nowhere else, except when you pass `--apply`.
   for decisions that matter.
 - **Results age.** A verdict holds for one model and one Claude Code version. The lockfile records both, and `check`
   flags a change.
-- **Clean room.** Skills are tested as plugin skills named `stack:<name>`, without MCP servers or settings, and
-  without your `CLAUDE.md` unless you pass `--instructions`. Claude Code's built-in skills are present in both arms.
+- **Clean room.** Your own skills are tested as plugin skills named `stack:<name>`. Plugins are copied in with their
+  skills and hooks, but their MCP servers do not start, and no settings or `CLAUDE.md` load unless you pass
+  `--instructions`. Claude Code's built-in skills are present in both arms.
+- **Hand-offs are one session.** A skill that stops to ask the user something will not hand off inside a test run.
+  Generated hand-off cases give the answers up front for that reason; read them.
 - **Listing budget.** Claude Code drops descriptions from an over-budget listing, least-used first, and a fresh
   sandbox has no usage history. Treat results for very large stacks as indicative.
 - **Weak generated cases.** A case that does not need the skill makes its owner look dormant. Read the cases.

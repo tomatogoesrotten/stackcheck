@@ -84,6 +84,9 @@ export function guardFiles(pins: Record<string, string>, root: 'plugin' | 'proje
   ];
 }
 
+/** Set a frontmatter key to a value; the file is unchanged when it has no frontmatter. */
+export const setFrontmatterKey = (md: string, key: string, value: unknown) => setKey(md, key, () => value) ?? md;
+
 /** Set one frontmatter key; the body stays byte-identical. Returns null when the file has no frontmatter. */
 function setKey(md: string, key: string, value: (old: unknown) => unknown): string | null {
   const m = /^---\r?\n()---/.exec(md) ?? /^---\r?\n([\s\S]*?)\r?\n---/.exec(md); // empty frontmatter first

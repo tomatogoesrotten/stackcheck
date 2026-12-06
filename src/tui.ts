@@ -5,11 +5,12 @@ import * as p from '@clack/prompts';
 import { loadCases } from './cases.js';
 import {
   CASES_ROOT, LOCK_FILE, checkCommand, fixCommand, initCommand, lastAnalysis, lastRunDir, loadConfig, pluginsCommand,
-  runCommand, type Opts,
+  runCommand, workflowExport, workflowFork, workflowTest, type Opts,
 } from './cli.js';
 import { fileKey } from './build.js';
 import { formatScan } from './scan.js';
-import { formatStack, inspect, loadStack, type StackPlugin } from './stack.js';
+import { discover, formatStack, inspect, loadStack, type Installed, type StackPlugin } from './stack.js';
+import { WORKFLOW_FILE, WORKFLOW_SKILLS, formatWorkflow, readWorkflow, resolveWorkflow, writeWorkflow, type Workflow } from './workflow.js';
 import { SetupError, VERSION } from './types.js';
 import type { Analysis, Config, FixDraft, ScanResult } from './types.js';
 
@@ -182,6 +183,112 @@ async function pluginsFlow(c: Ctx): Promise<void> {
   await step('Plugin cost', (s) => pluginsCommand({ skill, plugin, maxCostUsd: String(max), onArm: (m) => s?.message(m) }), 'Starting');
 }
 
+/** Steps one at a time: clack has no reorder widget, so the order is the order you pick them in. */
+async function pickSteps(names: string[]): Promise<string[] | null> {
+  const steps: string[] = [];
+  for (;;) {
+    const left = names.filter((n) => !steps.includes(n));
+    const v = await p.select({
+      message: `Step ${steps.length + 1}${steps.length ? ` (so far: ${steps.join(' -> ')})` : ''}`,
+      options: [...(steps.length >= 2 || (steps.length && !left.length) ? [{ value: '', label: 'Done' }] : []), ...left.map((n) => ({ value: n, label: n }))],
+      maxItems: 12,
+    });
+    if (cancelled(v)) return null;
+    if (v === '') return steps;
+    steps.push(v);
+    if (!left.length) return steps;
+  }
+}
+
+/** Which plugins and own skills make up the workflow's stack. */
+async function pickStack(i: Installed, w?: Workflow): Promise<{ plugins: string[]; skills: string[] } | null> {
+  const plugins = await p.multiselect({
+    message: 'Plugins in this workflow (the team gets these turned on)',
+    options: i.plugins.map((x) => ({ value: x.id, label: x.name, hint: [`${x.skills.length} skills`, ...x.hooks, x.enabled ? '' : 'off for you'].filter(Boolean).join(', ') })),
+    initialValues: w ? w.plugins : i.plugins.filter((x) => x.enabled).map((x) => x.id), required: false,
+  });
+  if (cancelled(plugins)) return null;
+  const own = [...i.project, ...i.personal].filter((s) => !w?.forks?.[s.name]);
+  if (!own.length) return { plugins, skills: w?.skills ?? [] };
+  const skills = await p.multiselect({
+    message: 'Your own skills in this workflow (personal ones are copied into the project on export)',
+    options: own.map((s) => ({ value: s.name, label: s.name, hint: i.personal.includes(s) ? 'personal' : 'project' })),
+    initialValues: w?.skills.filter((n) => own.some((s) => s.name === n)) ?? [], required: false,
+  });
+  if (cancelled(skills)) return null;
+  return { plugins, skills: [...skills, ...Object.keys(w?.forks ?? {})] };
+}
+
+const stackNames = (i: Installed, plugins: string[], skills: string[]) =>
+  [...i.plugins.filter((x) => plugins.includes(x.id)).flatMap((x) => x.skills.filter((s) => !s.manualOnly).map((s) => s.name)), ...skills];
+
+async function newWorkflow(i: Installed): Promise<Workflow | null> {
+  const name = await p.text({ message: 'Workflow name (kebab-case, e.g. swe, frontend, data)', validate: (x) => (/^[a-z0-9][a-z0-9-]*$/.test(x ?? '') ? undefined : 'Use lower-case letters, digits and hyphens') });
+  if (cancelled(name)) return null;
+  const description = await p.text({ message: 'What is it for? One sentence; the agent reads it.', placeholder: 'Software engineer: plan, build test-first, verify, review' });
+  if (cancelled(description)) return null;
+  const st = await pickStack(i);
+  if (!st) return null;
+  const steps = await pickSteps(stackNames(i, st.plugins, st.skills));
+  if (!steps) return null;
+  return { name, description: description || `The ${name} workflow.`, ...st, steps };
+}
+
+async function workflowFlow(): Promise<void> {
+  const i = discover();
+  let w = fs.existsSync(WORKFLOW_FILE) ? readWorkflow() : await newWorkflow(i);
+  if (!w) return;
+  writeWorkflow(w);
+  for (;;) {
+    const r = resolveWorkflow(w, i);
+    p.note(formatWorkflow(w, r), `Workflow (${WORKFLOW_FILE})`, { format: (l) => l });
+    const forkable = w.steps.filter((s) => s.includes(':'));
+    const a = await p.select({
+      message: 'What next?',
+      options: [
+        { value: 'steps', label: 'Change the steps' },
+        { value: 'stack', label: 'Change plugins and skills' },
+        forkable.length ? { value: 'fork', label: "Customize a step's skill", hint: 'copy a plugin skill into the project to change it' }
+          : { value: 'fork', label: "Customize a step's skill", hint: 'no plugin skill among the steps', disabled: true },
+        { value: 'test', label: 'Test the hand-offs', hint: 'does each step follow the one before? uses quota' },
+        r.problems.length ? { value: 'export', label: 'Export to this project', hint: 'fix the problems first', disabled: true }
+          : { value: 'export', label: 'Export to this project', hint: 'for the team: .claude/settings.json and .claude/skills' },
+        { value: 'back', label: 'Back' },
+      ],
+    });
+    if (cancelled(a) || a === 'back') return;
+    if (a === 'steps') {
+      const steps = await pickSteps(stackNames(i, w.plugins, w.skills));
+      if (steps) writeWorkflow(w = { ...w, steps });
+    } else if (a === 'stack') {
+      const st = await pickStack(i, w);
+      if (st) writeWorkflow(w = { ...w, ...st });
+    } else if (a === 'fork') {
+      const skill = await p.select({ message: 'Customize which skill?', options: forkable.map((s) => ({ value: s, label: s })) });
+      if (cancelled(skill)) continue;
+      const as = await p.text({ message: 'Name for your copy', initialValue: skill.slice(skill.indexOf(':') + 1),
+        validate: (x) => (/^[a-z0-9][a-z0-9-]*$/.test(x ?? '') ? undefined : 'kebab-case') });
+      if (cancelled(as)) continue;
+      if (await step('Customize', () => workflowFork(skill, { as }))) {
+        w = readWorkflow();
+        const open = await p.confirm({ message: `Open ${WORKFLOW_SKILLS}/${as}/SKILL.md to edit it?` });
+        if (!cancelled(open) && open) openFile(path.resolve(WORKFLOW_SKILLS, as, 'SKILL.md'));
+      }
+    } else if (a === 'test') {
+      const mine = await p.confirm({ message: 'Also run on your own setup with the workflow on top? (doubles the runs; shows whether your plugins get in the way)', initialValue: false });
+      if (cancelled(mine)) continue;
+      if (!(await step('Plan', () => workflowTest({ mine, dryRun: true })))) continue;
+      const max = await budget(loadConfig(process.cwd(), {}));
+      if (max === null) continue;
+      await step('Hand-offs', (s) => workflowTest({ mine, maxCostUsd: String(max), onArm: (m) => s?.message(m) }), 'Writing missing cases, then running');
+    } else if (a === 'export') {
+      if (!(await step('Export plan', () => workflowExport({})))) continue;
+      const ok = await p.confirm({ message: 'Write these into the project?', initialValue: false });
+      if (!cancelled(ok) && ok) await step('Export', () => workflowExport({ apply: true }));
+    }
+  }
+}
+
 function menu(c: Ctx) {
   const missing = c.owners.filter((n) => !c.hasCases(n)).length;
   const suggested = missing === c.owners.length ? (c.cfg.stack === 'folder' ? 'init' : 'stack') : !c.last ? 'run' : c.fixable.length ? 'fix' : 'run';
@@ -201,13 +308,14 @@ function menu(c: Ctx) {
       c.fixable.length
         ? { value: 'fix', label: 'Fix a skill', hint: c.fixable.map((s) => s.name).join(', ') }
         : { value: 'fix', label: 'Fix a skill', hint: c.last ? 'nothing to fix in the last run' : 'no run yet', disabled: true },
-      c.cfg.stack !== 'installed' ? { value: 'plugins', label: 'Measure plugin cost', hint: 'needs the installed stack; this project tests one folder', disabled: true }
+      c.cfg.stack === 'folder' ? { value: 'plugins', label: 'Measure plugin cost', hint: 'needs the installed stack; this project tests one folder', disabled: true }
         : !c.plugins.length ? { value: 'plugins', label: 'Measure plugin cost', hint: 'no enabled plugins', disabled: true }
         : missing === c.owners.length ? { value: 'plugins', label: 'Measure plugin cost', hint: 'write test cases first', disabled: true }
         : { value: 'plugins', label: 'Measure plugin cost', hint: `${c.plugins.length} plugins, one arm each; uses quota` },
       fs.existsSync(LOCK_FILE)
         ? { value: 'check', label: 'Check lockfile', hint: 'free: did a skill or Claude Code change since the last run?' }
         : { value: 'check', label: 'Check lockfile', hint: 'no lockfile yet', disabled: true },
+      { value: 'workflow', label: 'Build a workflow', hint: fs.existsSync(WORKFLOW_FILE) ? `edit, test or export ${WORKFLOW_FILE}` : 'pick plugins, skills and steps for a role, test them, share them' },
       { value: 'quit', label: 'Quit' },
     ],
   });
@@ -233,6 +341,7 @@ export async function tui(): Promise<void> {
       else if (choice === 'scan') p.note(formatScan(c.sr), 'Scan', { format: (l) => l });
       else if (choice === 'init') await initFlow(c);
       else if (choice === 'plugins') await pluginsFlow(c);
+      else if (choice === 'workflow') await workflowFlow();
       else if (choice === 'run') await runFlow(c);
       else if (choice === 'report') openFile(c.report!);
       else if (choice === 'fix') await fixFlow(c);
