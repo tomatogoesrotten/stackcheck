@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Command } from 'commander';
 import { analyze, exitCode } from './analyze.js';
-import { loadCases } from './cases.js';
+import { initSkill, loadCases } from './cases.js';
 import { buildLock, checkLock, readSources } from './lock.js';
 import { formatDryRun, formatTable, renderReport } from './report.js';
 import { runArms, type RunConfig } from './run.js';
@@ -31,7 +31,12 @@ interface Opts {
 }
 
 function flagsOf(o: Opts): Flags {
-  const n = (v?: string) => (v === undefined ? undefined : Number(v));
+  const n = (v?: string) => {
+    if (v === undefined) return undefined;
+    const x = Number(v);
+    if (!Number.isFinite(x) || x <= 0) throw new SetupError(`Expected a positive number, got "${v}".`);
+    return x;
+  };
   return {
     skillsDir: o.skills, model: o.model, judgeModel: o.judgeModel, runs: n(o.runs), maxCostUsd: n(o.maxCostUsd),
     concurrency: n(o.concurrency), allowTools: o.allowTools, casesPerSkill: n(o.casesPerSkill),
@@ -64,6 +69,7 @@ async function setup(o: Opts) {
   const unknown = (o.skill ?? []).filter((n) => !sr.skills.some((s) => s.name === n));
   if (unknown.length) throw new SetupError(`Unknown skill: ${unknown.join(', ')}`);
   const owners = sr.skills.filter((s) => !s.manualOnly && (!o.skill || o.skill.includes(s.name)));
+  if (owners.length === 0) throw new SetupError('Nothing to test: every selected skill is manual-only.');
   return { cfg, sr, owners };
 }
 
@@ -97,6 +103,24 @@ async function runCommand(o: Opts): Promise<void> {
   process.exitCode = exitCode(a);
 }
 
+async function initCommand(o: Opts): Promise<void> {
+  const { cfg, owners } = await setup(o);
+  if (o.dryRun) {
+    console.log(`One generator call per skill without cases (${cfg.casesPerSkill} cases each, model ${cfg.model}):`);
+    for (const s of owners) console.log(`  ${s.name}${loadCases(path.resolve(CASES_ROOT), s.name).length && !o.force ? ' (has cases, skipped)' : ''}`);
+    return;
+  }
+  let cost = 0;
+  // ponytail: one skill at a time; parallelise if init on large stacks gets slow
+  for (const s of owners) {
+    const r = await initSkill(execClaude, s, cfg, path.resolve(CASES_ROOT), Boolean(o.force));
+    cost += r.costUsd;
+    console.log(r.status === 'written' ? `${s.name}: wrote ${cfg.casesPerSkill} cases to ${CASES_ROOT}/${s.name}/`
+      : `${s.name}: has cases, skipped (--force regenerates)`);
+  }
+  console.log(`Notional cost: $${cost.toFixed(2)}`);
+}
+
 async function checkCommand(o: Opts): Promise<void> {
   if (!fs.existsSync(LOCK_FILE)) throw new SetupError(`No ${LOCK_FILE} here. Run \`stackcheck run\` first.`);
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as Lockfile;
@@ -111,7 +135,7 @@ export function buildProgram(): Command {
   shared(program.command('scan')).action((o: Opts) => {
     console.log(formatScan(scan(path.resolve(loadConfig(process.cwd(), flagsOf(o)).skillsDir))));
   });
-  stub(shared(program.command('init')).option('--force').option('--cases-per-skill <n>'));
+  shared(program.command('init')).option('--force').option('--cases-per-skill <n>').action(initCommand);
   shared(program.command('run')).action(runCommand);
   stub(shared(program.command('fix <skill>')).option('--verify').option('--apply'));
   shared(program.command('check')).action(checkCommand);
@@ -122,8 +146,9 @@ async function main(): Promise<void> {
   try {
     await buildProgram().parseAsync(process.argv);
   } catch (e) {
-    if (e instanceof SetupError) { console.error(e.message); process.exit(3); }
-    throw e;
+    // every failure is exit 3, so CI never mistakes a crash for exit 1 (a finding)
+    console.error(e instanceof SetupError ? e.message : e);
+    process.exit(3);
   }
 }
 

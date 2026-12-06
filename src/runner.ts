@@ -64,7 +64,7 @@ export async function runEval(exec: Exec, o: EvalOptions): Promise<{ result: Eva
   let result: EvalResult | null = null;
   try {
     const j = JSON.parse(readFileSync(o.jsonPath, 'utf8'));
-    if (j && j.schemaVersion === 1 && Array.isArray(j.cases)) result = j as EvalResult;
+    if (j && j.schemaVersion === 1 && Array.isArray(j.cases) && j.cases.length > 0) result = j as EvalResult;
   } catch { /* handled below */ }
   if (!result) throw new SetupError(`claude plugin eval produced no usable result (exit ${r.code}).\n${r.stderr}\n${r.stdout}`.trim());
   return { result, budgetHit: r.code === 2 };

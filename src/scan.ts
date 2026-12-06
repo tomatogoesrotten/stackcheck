@@ -82,6 +82,7 @@ export function scan(skillsDir: string): ScanResult {
     if (s.manualOnly) add('manual-only', [s.name], `${s.name}: disable-model-invocation is true; not tested`);
     if (!s.parsed) add('unparsed', [s.name], `${s.name}: frontmatter missing or not valid YAML`);
     if (!/^[a-z0-9][a-z0-9-]*$/.test(s.name)) add('invalid-name', [s.name], `${s.name}: name must match ^[a-z0-9][a-z0-9-]*$`);
+    if (s.name === 'other') add('invalid-name', [s.name], 'other: reserved, the fired-other grader tracks built-in skills');
     if (/!`[^`]+`/.test(s.body)) add('shell-injection', [s.name], `${s.name}: body has !\`command\` shell injection`);
   }
 
