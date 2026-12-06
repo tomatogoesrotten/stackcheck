@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildPlugin } from './build.js';
+import { buildPlugin, instructionsBlock } from './build.js';
+import { claudeJudge, codexModel, execCodex, runCodexEval } from './codex.js';
 import { runEval, validatePlugin } from './runner.js';
 import { armStats, needsSolo, toFacts } from './analyze.js';
 import type { Case, Config, Exec, RivalPair, RunFacts, Skill } from './types.js';
@@ -26,9 +27,20 @@ export async function runArm(
   exec: Exec, cfg: Config, label: string, pluginDir: string, skills: Skill[], cases: Case[], outDir: string,
   budgetUsd: number, opts?: Parameters<typeof buildPlugin>[3],
 ): Promise<ArmOutcome> {
-  buildPlugin(pluginDir, skills, cases, opts);
-  await validatePlugin(exec, pluginDir);
+  const instructions = cfg.instructions
+    ? instructionsBlock(path.basename(cfg.instructions), fs.readFileSync(cfg.instructions, 'utf8')) : undefined;
+  buildPlugin(pluginDir, skills, cases, { ...opts, instructions });
   fs.mkdirSync(outDir, { recursive: true });
+  if (cfg.harness === 'codex') {
+    const { result, budgetHit } = await runCodexEval({
+      exec: execCodex, judge: claudeJudge(exec, cfg.judgeModel), pluginDir, skills, cases, runs: cfg.runs,
+      model: codexModel(cfg.model), concurrency: cfg.concurrency, maxCostUsd: budgetUsd,
+      instructions: cfg.instructions ? fs.readFileSync(cfg.instructions, 'utf8') : undefined,
+    });
+    fs.writeFileSync(path.join(outDir, `${label}.json`), JSON.stringify(result, null, 2) + '\n');
+    return { facts: toFacts(result, cases, skills.map((s) => s.name)), costUsd: result.costUsd, partial: budgetHit, claudeVersion: result.claudeVersion };
+  }
+  await validatePlugin(exec, pluginDir);
   const { result, budgetHit } = await runEval(exec, {
     pluginDir, jsonPath: path.join(outDir, `${label}.json`), runs: cfg.runs, model: cfg.model,
     judgeModel: cfg.judgeModel, allowTools: cfg.allowTools, maxCostUsd: budgetUsd, concurrency: cfg.concurrency,

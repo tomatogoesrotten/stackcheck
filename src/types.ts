@@ -13,14 +13,17 @@ export interface ExecResult { code: number; stdout: string; stderr: string }
 /** Runs the `claude` binary with args (and optional stdin). Injected so tests replay recorded output. */
 export type Exec = (args: string[], stdin?: string) => Promise<ExecResult>;
 
+export type Harness = 'claude' | 'codex';
 export interface Thresholds { dormantSolo: number; triggerDrop: number; fidelityDrop: number; rivalShare: number }
 export interface Config {
   skillsDir: string; model: string; judgeModel: string; runs: number; casesPerSkill: number;
   allowTools: string[]; maxCostUsd?: number; concurrency: number; thresholds: Thresholds;
+  harness: Harness; // agent that runs the cases
+  instructions?: string; // project instructions file (e.g. CLAUDE.md) given to the agent in both arms
 }
 export const DEFAULT_CONFIG: Config = {
   skillsDir: '.claude/skills', model: 'sonnet', judgeModel: 'haiku', runs: 3, casesPerSkill: 3,
-  allowTools: ['Write', 'Edit'], concurrency: 4,
+  allowTools: ['Write', 'Edit'], concurrency: 4, harness: 'claude',
   thresholds: { dormantSolo: 0.5, triggerDrop: 0.3, fidelityDrop: 0.15, rivalShare: 0.5 },
 };
 
@@ -81,10 +84,14 @@ export interface SkillResult {
 export interface Analysis {
   schemaVersion: 1; claudeVersion: string; model: string; judgeModel: string;
   runs: number; partial: boolean; costUsd: number; skills: SkillResult[];
+  harness?: Harness; // absent = claude; claudeVersion then holds the agent's version
+  instructions?: string | null; // instructions file used in both arms
 }
 export interface Lockfile {
   schemaVersion: 1; testedAt: string; stackcheckVersion: string; claudeVersion: string;
   model: string; runs: number;
+  harness?: 'codex'; // absent = claude
+  instructions?: { path: string; hash: string };
   skills: Record<string, { hash: string; source?: string; verdict: Verdict | 'manual-only'; rival?: string }>;
 }
 export interface FixDraft {

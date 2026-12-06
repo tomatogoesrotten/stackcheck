@@ -116,6 +116,7 @@ export async function verifyFix(exec: Exec, draft: FixDraft, prev: Analysis, cfg
   ]), `-> ${descOk ? 'verified' : 'not verified'}`, '');
   if (descOk) return { verified: 'description', partial: false, text: lines.join('\n') };
   if (d.partial || budget < 0.01) return { verified: null, partial: true, text: [...lines, 'Budget ran out before the guard hook was tested.'].join('\n') };
+  if (cfg.harness === 'codex') return { verified: null, partial: false, text: [...lines, 'Guard hook not tested: it is a Claude Code PreToolUse hook, Codex has no equivalent.'].join('\n') };
 
   const h = await runArm(exec, cfg, 'verify-hook', path.join(buildDir, 'verify-hook'), skills, ownerCases, outDir, budget,
     { pins: { [draft.rival]: draft.denyReason } });

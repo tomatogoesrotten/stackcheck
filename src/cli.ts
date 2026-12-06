@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,9 +7,10 @@ import { Command } from 'commander';
 import { analyze, exitCode } from './analyze.js';
 import { initSkill, loadCases } from './cases.js';
 import { applyFix, draftFix, verifyFix } from './fix.js';
-import { buildLock, checkLock, readSources } from './lock.js';
-import { formatDryRun, formatTable, renderReport } from './report.js';
+import { buildLock, checkLock, readSources, type InstructionsLock } from './lock.js';
+import { formatDryRun, formatTable, renderHtml, renderReport } from './report.js';
 import { runArms, type RunConfig } from './run.js';
+import { codexVersion, execCodex } from './codex.js';
 import { checkVersion, execClaude } from './runner.js';
 import { formatScan, scan } from './scan.js';
 import { DEFAULT_CONFIG, SetupError, VERSION } from './types.js';
@@ -20,15 +22,18 @@ export function loadConfig(cwd: string, flags: Flags): Config {
   const file = path.join(cwd, 'stackcheck.config.json');
   const fromFile: Flags = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   const defined = (f: Flags): Flags => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
-  return {
+  const cfg: Config = {
     ...DEFAULT_CONFIG, ...defined(fromFile), ...defined(flags),
     thresholds: { ...DEFAULT_CONFIG.thresholds, ...fromFile.thresholds, ...flags.thresholds },
   };
+  if (cfg.harness !== 'claude' && cfg.harness !== 'codex') throw new SetupError(`Unknown harness "${cfg.harness}": use claude or codex.`);
+  return cfg;
 }
 
 interface Opts {
   skills?: string; skill?: string[]; model?: string; judgeModel?: string; runs?: string; maxCostUsd?: string;
   concurrency?: string; allowTools?: string[]; dryRun?: boolean; force?: boolean; casesPerSkill?: string;
+  harness?: string; instructions?: string;
 }
 
 function flagsOf(o: Opts): Flags {
@@ -41,6 +46,7 @@ function flagsOf(o: Opts): Flags {
   return {
     skillsDir: o.skills, model: o.model, judgeModel: o.judgeModel, runs: n(o.runs), maxCostUsd: n(o.maxCostUsd),
     concurrency: n(o.concurrency), allowTools: o.allowTools, casesPerSkill: n(o.casesPerSkill),
+    harness: o.harness as Config['harness'] | undefined, instructions: o.instructions,
   };
 }
 
@@ -50,7 +56,9 @@ function shared(c: Command): Command {
     .option('--skill <name...>', 'limit to these skills')
     .option('--model <model>').option('--judge-model <model>')
     .option('--runs <n>').option('--max-cost-usd <usd>').option('--concurrency <n>')
-    .option('--allow-tools <tools...>').option('--dry-run');
+    .option('--allow-tools <tools...>').option('--dry-run')
+    .option('--harness <agent>', 'claude (default) or codex')
+    .option('--instructions <file>', 'project instructions (e.g. CLAUDE.md) given to the agent in both arms');
 }
 
 const CASES_ROOT = 'stackcheck/cases';
@@ -59,7 +67,8 @@ const LOCK_FILE = 'stackcheck.lock.json';
 /** Version check, scan, and the owners to test (non-manual skills, filtered by --skill). */
 async function setup(o: Opts) {
   const cfg = loadConfig(process.cwd(), flagsOf(o));
-  await checkVersion(execClaude);
+  await checkVersion(execClaude); // also needed with codex: generator and llm judge
+  if (cfg.harness === 'codex' && !o.dryRun) await codexVersion(execCodex);
   const sr = scan(path.resolve(cfg.skillsDir));
   const clash = sr.findings.filter((f) => f.kind === 'duplicate-name' || f.kind === 'invalid-name');
   if (clash.length) throw new SetupError(`Fix these skill names first:\n${clash.map((f) => `  ${f.message}`).join('\n')}`);
@@ -67,7 +76,15 @@ async function setup(o: Opts) {
   if (unknown.length) throw new SetupError(`Unknown skill: ${unknown.join(', ')}`);
   const owners = sr.skills.filter((s) => !s.manualOnly && (!o.skill || o.skill.includes(s.name)));
   if (owners.length === 0) throw new SetupError('Nothing to test: every selected skill is manual-only.');
+  instructionsLock(cfg); // fails early when the file is missing
   return { cfg, sr, owners };
+}
+
+function instructionsLock(cfg: Config): InstructionsLock {
+  if (!cfg.instructions) return undefined;
+  if (!fs.existsSync(cfg.instructions)) throw new SetupError(`Instructions file not found: ${cfg.instructions}`);
+  const hash = createHash('sha256').update(fs.readFileSync(cfg.instructions)).digest('hex');
+  return { path: cfg.instructions.split(path.sep).join('/'), hash: `sha256:${hash}` };
 }
 
 function requireBudget(cfg: Config): RunConfig {
@@ -93,10 +110,11 @@ async function runCommand(o: Opts): Promise<void> {
     claudeVersion: arms.claudeVersion, costUsd: arms.costUsd, partial: arms.partial });
   fs.writeFileSync(path.join(outDir, 'analysis.json'), JSON.stringify(a, null, 2) + '\n');
   fs.writeFileSync(path.join(outDir, 'report.md'), renderReport(a, arms.stack, CASES_ROOT));
+  fs.writeFileSync(path.join(outDir, 'report.html'), renderHtml(a, arms.stack, CASES_ROOT));
   // ponytail: a --skill run tests only part of the stack, so it leaves the lockfile alone
-  if (!o.skill) fs.writeFileSync(LOCK_FILE, JSON.stringify(buildLock(a, sr.skills, readSources(process.cwd()), new Date()), null, 2) + '\n');
+  if (!o.skill) fs.writeFileSync(LOCK_FILE, JSON.stringify(buildLock(a, sr.skills, readSources(process.cwd()), new Date(), instructionsLock(cfg)), null, 2) + '\n');
   console.log(formatTable(a));
-  console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'report.md'))}`);
+  console.log(`Report: ${path.relative(process.cwd(), path.join(outDir, 'report.md'))} (and report.html)`);
   process.exitCode = exitCode(a);
 }
 
@@ -165,7 +183,8 @@ async function checkCommand(o: Opts): Promise<void> {
   if (!fs.existsSync(LOCK_FILE)) throw new SetupError(`No ${LOCK_FILE} here. Run \`stackcheck run\` first.`);
   const lock = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) as Lockfile;
   const cfg = loadConfig(process.cwd(), flagsOf(o));
-  const reasons = checkLock(lock, scan(path.resolve(cfg.skillsDir)).skills, await checkVersion(execClaude));
+  const version = lock.harness === 'codex' ? await codexVersion(execCodex) : await checkVersion(execClaude);
+  const reasons = checkLock(lock, scan(path.resolve(cfg.skillsDir)).skills, version, instructionsLock(cfg));
   console.log(reasons.length ? `${LOCK_FILE} is stale:\n${reasons.map((r) => `  ${r}`).join('\n')}` : `${LOCK_FILE} is current.`);
   process.exitCode = reasons.length ? 1 : 0;
 }

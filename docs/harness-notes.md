@@ -100,3 +100,33 @@ Sonnet, one short commit-message case, judge Haiku:
 - Windows: `--keep-temp` warns it cannot seal the agent-written temp dirs and asks you to delete them. Stackcheck should never pass `--keep-temp`.
 - With no `--allow-tools`, the run's tool list is `Task, Glob, Grep, Read, Skill, TaskStop, ToolSearch`.
 - Not tested: the "early access / unavailable" message (cannot reproduce on this account).
+
+## Stretch: project instructions (Claude Code)
+
+`claude plugin eval` loads no CLAUDE.md from anywhere, not even one a scaffold script writes. The documented route is
+`append_system_prompt` in `prompt.md` frontmatter. Stackcheck adds it to the build copy of every case. Verified live:
+a codeword given only through `append_system_prompt` came back in 1 of 1 runs, and a "end every reply with ..." rule
+from `--instructions` was followed in 6 of 6 `csv-summary` runs.
+
+## Stretch: Codex harness
+
+From the Codex CLI 0.174.0 source (`github.com/openai/codex`, tag `rust-v0.174.0`) and `codex exec --help`:
+
+- Repo skills load from `.agents/skills` in each folder from the cwd up to the project root (`.git` marker; with no
+  marker, only `cwd/.agents/skills`). User skills (`~/.agents/skills`, `$CODEX_HOME/skills`) and system skills
+  (`$CODEX_HOME/skills/.system`) also load; no flag or config key drops the user folders.
+- Only name, description and path go into the prompt. The model is told to read the `SKILL.md` itself, which shows as
+  a `command_execution` item. `codex exec --json` has no skill event, so a skill counts as fired when a command names
+  `<dir>/SKILL.md`.
+- Events: `thread.started`, `turn.started`, `item.started|updated|completed`, `turn.completed{usage}`,
+  `turn.failed{error}`, `error{message}` (retry notices too). Usage is tokens only, no USD.
+- Flags used: `exec --json --skip-git-repo-check --ephemeral --ignore-user-config -C <ws> -s workspace-write
+  -c approval_policy="never"`, `-m` when a non-Claude model is given, prompt on stdin (`-`). On Windows also
+  `-c windows.sandbox="unelevated"`: from the source, with no Windows sandbox every shell command needs approval and
+  exec declines it, the `SKILL.md` read included.
+- AGENTS.md loads from the project root down to the cwd, plus `$CODEX_HOME/AGENTS.md`.
+- npm installs a `codex.cmd` shim on Windows; stackcheck runs the shim's `codex.js` with node, since `spawn` without a
+  shell cannot run `.cmd` files.
+
+Checked offline: `codex --version` and `exec --help` through the shim, and one `exec` against a dead local provider,
+which accepted every flag and config key above and read the prompt from stdin. Not checked: a logged-in run.

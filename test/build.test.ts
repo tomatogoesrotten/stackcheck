@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { buildPlugin, firedGrader, firedOtherGrader, guardFiles } from '../src/build.js';
+import { buildPlugin, firedGrader, firedOtherGrader, guardFiles, instructionsBlock, withInstructions } from '../src/build.js';
 import type { Case, Skill } from '../src/types.js';
 
 const fm = (md: string) => parse(/^---\n([\s\S]*?)\n---/.exec(md)![1]!) as { type: string; tool: string; input_match: string };
@@ -98,4 +98,28 @@ test('guard.mjs denies pinned skill only', () => {
   const miss = run('stack:commit-style');
   assert.equal(miss.status, 0);
   assert.equal(miss.stdout, '');
+});
+
+test('withInstructions adds append_system_prompt and keeps the body', () => {
+  const block = instructionsBlock('CLAUDE.md', 'Use tabs.\n');
+  assert.equal(block, 'Contents of CLAUDE.md (project instructions, checked into the codebase):\n\nUse tabs.');
+  const md = '---\nmax_turns: 10\n---\n\nWrite a commit message.\n';
+  const out = withInstructions(md, block);
+  assert.ok(out.endsWith('\n\nWrite a commit message.\n'));
+  assert.deepEqual(parse(/^---\n([\s\S]*?)\n---/.exec(out)![1]!), { max_turns: 10, append_system_prompt: block });
+  const both = withInstructions('---\nappend_system_prompt: Be brief.\n---\nHi\n', 'X');
+  assert.equal(parse(/^---\n([\s\S]*?)\n---/.exec(both)![1]!).append_system_prompt, 'Be brief.\n\nX');
+  const none = withInstructions('Hi\n', 'X');
+  assert.equal(none, '---\nappend_system_prompt: X\n---\n\nHi\n');
+  assert.ok(withInstructions('---\n---\nHi\n', 'X').startsWith('---\nappend_system_prompt: X\n---'));
+});
+
+test('buildPlugin instructions go into every case prompt', () => {
+  const dir = tmp();
+  buildPlugin(dir, skills, cases, { instructions: 'Contents of CLAUDE.md: rules' });
+  for (const c of cases) {
+    const p = readFileSync(join(dir, 'evals', c.evalName, 'prompt.md'), 'utf8');
+    assert.match(p, /append_system_prompt: "?Contents of CLAUDE.md: rules/);
+  }
+  assert.ok(!readFileSync(join(cases[0]!.dir, 'prompt.md'), 'utf8').includes('append_system_prompt'), 'source case untouched');
 });

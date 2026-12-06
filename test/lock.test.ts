@@ -38,3 +38,15 @@ test('readSources', () => {
   fs.writeFileSync(path.join(d, 'skills-lock.json'), 'not json');
   assert.deepEqual(readSources(d), {});
 });
+
+test('lock records harness and instructions', () => {
+  const ins = { path: 'CLAUDE.md', hash: 'sha256:i' };
+  const l = buildLock({ ...analysis, harness: 'codex' }, skills, {}, new Date(), ins);
+  assert.equal(l.harness, 'codex');
+  assert.deepEqual(l.instructions, ins);
+  assert.equal(lock().harness, undefined);
+  assert.deepEqual(checkLock(l, skills, '2.1.300', ins), []);
+  assert.deepEqual(checkLock(l, skills, '0.9.0', { ...ins, hash: 'sha256:j' }), ['Codex 2.1.300 -> 0.9.0', 'CLAUDE.md changed']);
+  assert.deepEqual(checkLock(l, skills, '2.1.300'), ['instructions removed: CLAUDE.md']);
+  assert.deepEqual(checkLock(lock(), skills, '2.1.300', ins), ['instructions added: CLAUDE.md']);
+});

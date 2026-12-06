@@ -3,7 +3,10 @@ import path from 'node:path';
 import { VERSION } from './types.js';
 import type { Analysis, Lockfile, Skill } from './types.js';
 
-export function buildLock(a: Analysis, skills: Skill[], sources: Record<string, string>, now: Date): Lockfile {
+export type InstructionsLock = Lockfile['instructions'];
+
+export function buildLock(a: Analysis, skills: Skill[], sources: Record<string, string>, now: Date,
+  instructions?: InstructionsLock): Lockfile {
   const out: Lockfile['skills'] = {};
   for (const s of skills) {
     const r = a.skills.find(x => x.name === s.name);
@@ -16,7 +19,8 @@ export function buildLock(a: Analysis, skills: Skill[], sources: Record<string, 
   }
   return {
     schemaVersion: 1, testedAt: now.toISOString(), stackcheckVersion: VERSION,
-    claudeVersion: a.claudeVersion, model: a.model, runs: a.runs, skills: out,
+    claudeVersion: a.claudeVersion, model: a.model, runs: a.runs,
+    ...(a.harness === 'codex' && { harness: 'codex' as const }), ...(instructions && { instructions }), skills: out,
   };
 }
 
@@ -34,7 +38,8 @@ export function readSources(projectRoot: string): Record<string, string> {
   }
 }
 
-export function checkLock(lock: Lockfile, skills: Skill[], claudeVersion: string): string[] {
+/** agentVersion is Claude Code's, or Codex's when the lock says harness codex. */
+export function checkLock(lock: Lockfile, skills: Skill[], agentVersion: string, instructions?: InstructionsLock): string[] {
   const why: string[] = [];
   for (const s of skills) {
     const l = lock.skills[s.name];
@@ -42,6 +47,8 @@ export function checkLock(lock: Lockfile, skills: Skill[], claudeVersion: string
     else if (l.hash !== s.hash) why.push(`${s.name} changed`);
   }
   for (const n of Object.keys(lock.skills)) if (!skills.some(s => s.name === n)) why.push(`removed skill: ${n}`);
-  if (lock.claudeVersion !== claudeVersion) why.push(`Claude Code ${lock.claudeVersion} -> ${claudeVersion}`);
+  if (lock.claudeVersion !== agentVersion) why.push(`${lock.harness === 'codex' ? 'Codex' : 'Claude Code'} ${lock.claudeVersion} -> ${agentVersion}`);
+  const was = lock.instructions, now = instructions;
+  if (was?.hash !== now?.hash) why.push(!was ? `instructions added: ${now!.path}` : !now ? `instructions removed: ${was.path}` : `${now.path} changed`);
   return why;
 }
